@@ -6,7 +6,7 @@ import (
 	"strings"
 	"time"
 
-	"sx/backends"
+	"github.com/byteowlz/sx/backends"
 )
 
 var timeRangeOptions = []string{"day", "week", "month", "year"}

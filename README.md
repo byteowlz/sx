@@ -35,7 +35,7 @@ This is a Go port of the original Python [searxngr](https://github.com/scross01/
 ## Installation
 
 ```shell
-go install github.com/your-repo/sx@latest
+go install github.com/byteowlz/sx@latest
 ```
 
 Or build from source:

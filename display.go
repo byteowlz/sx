@@ -19,7 +19,7 @@ import (
 	"github.com/fatih/color"
 	"github.com/go-shiori/go-readability"
 
-	"sx/backends"
+	"github.com/byteowlz/sx/backends"
 )
 
 const maxContentWords = 128

@@ -12,7 +12,7 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"sx/backends"
+	"github.com/byteowlz/sx/backends"
 )
 
 // version is overridden at release time via -ldflags "-X main.version=...".

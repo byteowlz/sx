@@ -30,7 +30,7 @@ import (
 	"os"
 	"strings"
 
-	"sx/backends"
+	"github.com/byteowlz/sx/backends"
 )
 
 // maxBatchQueries caps a batch so a runaway input cannot spawn unbounded

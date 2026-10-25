@@ -1,4 +1,4 @@
-module sx
+module github.com/byteowlz/sx
 
 go 1.25.0
 

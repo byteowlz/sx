@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"sx/backends"
+	"github.com/byteowlz/sx/backends"
 )
 
 // batchFakeBackend answers deterministic results with a controllable delay and

@@ -10,7 +10,7 @@ import (
 	"strings"
 	"sync"
 
-	"sx/backends"
+	"github.com/byteowlz/sx/backends"
 )
 
 // failedStage marks an entry whose backend call produced an error.
