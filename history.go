@@ -17,6 +17,21 @@ func getHistoryFile() string {
 	return filepath.Join(getStateDir(), "history")
 }
 
+// lockFile is the advisory lock guarding history mutations across processes.
+func lockFile() string {
+	return filepath.Join(getStateDir(), "history.lock")
+}
+
+// acquireHistoryLock serializes append/trim across sx processes.
+func acquireHistoryLock() (func(), error) {
+	return acquireFileLock(lockFile())
+}
+
+// appendHistory records one query and trims history while holding the
+// cross-process history lock. Agents, batch mode and interactive sessions all
+// run several sx processes against the same state dir, so trimHistory's
+// read-modify-write used to race: 10 concurrent appends lost entries and
+// destroyed the newest seed lines.
 func appendHistory(query string) error {
 	if !config.HistoryEnabled || query == "" {
 		return nil
@@ -33,6 +48,12 @@ func appendHistory(query string) error {
 
 	historyFile := getHistoryFile()
 
+	release, err := acquireHistoryLock()
+	if err != nil {
+		return err
+	}
+	defer release()
+
 	f, err := os.OpenFile(historyFile, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0644)
 	if err != nil {
 		return err
@@ -40,12 +61,10 @@ func appendHistory(query string) error {
 	defer f.Close()
 
 	entry := fmt.Sprintf("%s\t%s\n", time.Now().Format(time.RFC3339), query)
-	_, err = f.WriteString(entry)
-	if err != nil {
+	if _, err = f.WriteString(entry); err != nil {
 		return err
 	}
 
-	// Trim history if it exceeds max
 	return trimHistory()
 }
 
@@ -68,17 +87,23 @@ func trimHistory() error {
 	// Keep only the last maxHistory entries
 	lines = lines[len(lines)-maxHistory:]
 
-	f, err := os.Create(historyFile)
+	// Rewrite via a temp file and rename so a crash mid-write cannot truncate
+	// entries. The caller already holds the history lock.
+	tmpFile := historyFile + ".tmp"
+	f, err := os.Create(tmpFile)
 	if err != nil {
 		return err
 	}
-	defer f.Close()
-
 	for _, line := range lines {
-		fmt.Fprintln(f, line)
+		if _, err = fmt.Fprintln(f, line); err != nil {
+			_ = f.Close()
+			return err
+		}
 	}
-
-	return nil
+	if err = f.Close(); err != nil {
+		return err
+	}
+	return os.Rename(tmpFile, historyFile)
 }
 
 func readHistoryLines() ([]string, error) {

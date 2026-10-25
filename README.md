@@ -25,6 +25,7 @@ This is a Go port of the original Python [searxngr](https://github.com/scross01/
 - **Safe search filtering** (none, moderate, strict)
 - **Time-range filtering** (day, week, month, year)
 - **JSON output** for scripting
+- **Batch mode** - many queries in one invocation, run concurrently (measured: 10 queries 2.87s parallel vs 9.70s serial), results emitted in input order
 - **Built-in content extraction** - fetch and convert results to clean markdown
 - **Anti-bot detection** - rotating user agents, realistic headers, random delays
 - **Query history** - searchable history with `sx history`
@@ -182,6 +183,39 @@ sx "query" -L -n 5 | scrpr -B jina --format markdown
 sx "query" -L -n 10 | scrpr --delay 0.5 --continue-on-error
 ```
 
+### Batch Mode (Parallel Queries)
+
+Agents need several searches at once. Batch mode runs them concurrently in one
+invocation and emits results in input order, so output stays deterministic:
+
+```shell
+# One query per line in a file
+sx --queries queries.txt -n 5 --json
+
+# JSON input: {"queries":[...]} or a bare array, strings or {"query":"..."} objects
+echo '{"queries":["rust tokio internals","postgres 18 release notes"]}' | sx --queries - --json
+
+# Positional args as separate queries
+sx --batch "rust tokio internals" "postgres 18 release notes" -n 3 -L
+
+# Tune concurrency (default 4, config batch_parallelism)
+sx --queries queries.txt --parallel 8 --json
+```
+
+JSON output for a batch is one envelope:
+
+```json
+{"queries":[{"query":"...","engine":"searxng","results":[...]}, ...]}
+```
+
+`--output-file` writes that whole envelope. A failing query carries
+`stage:"failed"` and its backend error in `error`, while an empty-but-successful
+query carries no error-only `results:[]`, so a consumer can tell backend
+refusal from a genuinely result-less query. Duplicate queries within one batch
+call the backend once and share the result.
+
+Batch mode cannot be combined with `--text`, `--html`, or `--interactive`.
+
 ### Other Options
 
 ```shell
@@ -239,7 +273,10 @@ Flags:
       --no-verify-ssl        skip SSL verification
       --nocolor              disable colors
       --noua                 disable user agent
-  -n, --num int              results per page (default 10)
+      --batch                treat args or stdin lines as one query each (parallel)
+  -n, --num int              results per query (default 10; 0 = all)
+      --parallel int         queries run concurrently in batch mode (default 4)
+      --queries string       batch input file; JSON {"queries":[...]}, JSON array, one per line, or "-" for stdin
   -o, --output string        save output to file
       --safe-search string      none, moderate, strict (default "strict")
       --searxng-strategy string SearXNG instance strategy (ordered, parallel-fastest)

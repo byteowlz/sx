@@ -44,6 +44,7 @@ var userAgents = []string{
 type SearchResult = backends.SearchResult
 
 type SearchOptions struct {
+	Query          string // the query for this execution unit
 	Categories     []string
 	SearxngEngines []string // SearXNG-specific engines (not to confuse with search backends)
 	SafeSearch     string
@@ -65,6 +66,8 @@ type SearchOptions struct {
 	TextOnly       bool
 	HTMLOnly       bool
 	ExplicitEngine string // --engine flag: force a specific search backend
+	QueriesFile    string // --queries PATH: batch input file (or "-" = stdin)
+	Batch          bool   // --batch: treat args/stdin lines as one query each
 }
 
 func printResults(results []SearchResult, count int, startAt int, expand bool, noColor bool, query string) {
@@ -133,6 +136,136 @@ func printResults(results []SearchResult, count int, startAt int, expand bool, n
 
 		fmt.Println()
 	}
+}
+
+// renderedResults renders one query's ranked results as text, using the exact
+// layout printResults emits (index, title, domain, URL, content, category
+// fields, engines). Batch mode renders text in input order rather than
+// printing from parallel workers, so output stays deterministic.
+func renderedResults(results []SearchResult, noColor bool, engine string) string {
+	if noColor {
+		color.NoColor = true
+	}
+
+	cyan := color.New(color.FgCyan)
+	green := color.New(color.FgGreen, color.Bold)
+	yellow := color.New(color.FgYellow)
+	dim := color.New(color.FgHiBlack)
+
+	var out strings.Builder
+
+	for i, result := range results {
+		index := i + 1
+
+		title := result.Title
+		if title == "" {
+			title = "No title"
+		}
+		if len(title) > 70 {
+			title = title[:67] + "..."
+		}
+
+		domain := extractDomain(result.URL)
+
+		out.WriteString(" ")
+		out.WriteString(cyan.Sprintf("%2d.", index))
+		out.WriteString(" ")
+		out.WriteString(green.Sprint(title))
+		out.WriteString(" ")
+		out.WriteString(yellow.Sprintf("[%s]", domain))
+		out.WriteByte('\n')
+
+		if result.URL != "" {
+			out.WriteString("     " + result.URL + "\n")
+		}
+
+		if result.Content != "" {
+			content := formatContent(result.Content)
+			lines := wrapText(content, getTerminalWidth()-5)
+			for _, line := range lines {
+				out.WriteString("     " + line + "\n")
+			}
+		}
+
+		if result.Engine == "" {
+			result.Engine = engine
+		}
+		if extra := categoryFieldsText(result, dim); extra != "" {
+			out.WriteString(extra)
+		}
+		if engines := enginesText(result, dim); engines != "" {
+			out.WriteString(engines)
+		}
+
+		out.WriteByte('\n')
+	}
+	return out.String()
+}
+
+// categoryFieldsText is the textual side of printCategorySpecific: same fields,
+// same dim styling, returned rather than written to stdout.
+func categoryFieldsText(result SearchResult, dim *color.Color) string {
+	var out strings.Builder
+
+	if result.PublishedDate != "" {
+		out.WriteString("     " + dim.Sprintf("[%s]", "Published: "+result.PublishedDate) + "\n")
+	}
+	if result.Journal != "" {
+		out.WriteString("     " + dim.Sprintf("[%s]", "Journal: "+result.Journal) + "\n")
+	}
+	if result.Publisher != "" {
+		out.WriteString("     " + dim.Sprintf("[%s]", "Publisher: "+result.Publisher) + "\n")
+	}
+	if result.Author != "" {
+		out.WriteString("     " + dim.Sprintf("[%s]", "Author: "+result.Author) + "\n")
+	}
+	if result.FileSize != "" {
+		out.WriteString("     " + dim.Sprintf("[%s]", "Size: "+result.FileSize) + "\n")
+	}
+	if result.Size != "" {
+		out.WriteString("     " + dim.Sprintf("[%s]", "Size: "+result.Size) + "\n")
+	}
+	if result.Source != "" {
+		out.WriteString("     " + dim.Sprintf("[%s]", "Source: "+result.Source) + "\n")
+	}
+	if result.ImgSrc != "" {
+		out.WriteString("     " + dim.Sprintf("[%s]", "Image: "+result.ImgSrc) + "\n")
+	}
+	if result.Metadata != "" {
+		out.WriteString("     " + dim.Sprintf("[%s]", "Metadata: "+result.Metadata) + "\n")
+	}
+
+	return out.String()
+}
+
+// enginesText is the textual side of printEngines: same dedup of the main
+// engine and same joining, returned as text.
+func enginesText(result SearchResult, dim *color.Color) string {
+	engines := make([]string, len(result.Engines))
+	copy(engines, result.Engines)
+
+	if result.Engine != "" {
+		for i, engine := range engines {
+			if engine == result.Engine {
+				engines = append(engines[:i], engines[i+1:]...)
+				break
+			}
+		}
+	}
+
+	text := ""
+	if result.Engine != "" {
+		text = result.Engine
+		if len(engines) > 0 {
+			text += ", " + strings.Join(engines, ", ")
+		}
+	} else if len(engines) > 0 {
+		text = strings.Join(engines, ", ")
+	}
+	if text == "" {
+		return ""
+	}
+	return "     " + dim.Sprintf("[%s]", text) + "\n"
 }
 
 func extractDomain(urlStr string) string {
@@ -594,12 +727,35 @@ func printJSONResults(results []SearchResult, query string) error {
 		"query":   query,
 		"results": results,
 	}
-	jsonData, err := json.MarshalIndent(output, "", "  ")
+	return printJSON(output)
+}
+
+// printJSON marshals and prints any JSON value. Batch mode reuses it so its
+// envelope is serialized by the same machinery as single-query output.
+func printJSON(v interface{}) error {
+	jsonData, err := json.MarshalIndent(v, "", "  ")
 	if err != nil {
 		return err
 	}
 	fmt.Println(string(jsonData))
 	return nil
+}
+
+// writeJSONFile writes any JSON value to a file. Batch mode calls this for
+// --output-file so one file holds every query, rather than single mode's
+// last-query-only file write.
+func writeJSONFile(path string, v interface{}) error {
+	jsonData, err := json.MarshalIndent(v, "", "  ")
+	if err != nil {
+		return err
+	}
+	return os.WriteFile(path, jsonData, 0o644)
+}
+
+// writeTextFile writes rendered text to a file, used by batch links and
+// listing output.
+func writeTextFile(path, content string) error {
+	return os.WriteFile(path, []byte(content), 0o644)
 }
 
 func printJSONResultsClean(results []SearchResult, query string) error {

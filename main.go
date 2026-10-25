@@ -82,6 +82,11 @@ func main() {
 	rootCmd.Flags().StringVarP(&searchOpts.OutputFile, "output", "o", "", "save output to file")
 	rootCmd.Flags().BoolVar(&searchOpts.Top, "top", false, "show only the top result")
 
+	// Batch mode: N queries run concurrently in one invocation.
+	rootCmd.Flags().StringVar(&searchOpts.QueriesFile, "queries", "", "batch input file with one query per line, JSON array, or {\"queries\":[...]}; \"-\" reads stdin")
+	rootCmd.Flags().BoolVar(&searchOpts.Batch, "batch", false, "treat positional args or stdin lines as one query each (parallel)")
+	rootCmd.Flags().IntVar(&config.BatchParallelism, "parallel", config.BatchParallelism, "number of queries to run concurrently in batch mode")
+
 	// Interactive mode (non-interactive is now the default)
 	rootCmd.Flags().BoolVarP(&searchOpts.Interactive, "interactive", "i", false, "enter interactive mode after displaying results")
 	// Keep -p/--np as hidden deprecated alias for backward compatibility
@@ -178,25 +183,15 @@ PowerShell:
 }
 
 func runSearch(cmd *cobra.Command, args []string) {
-	var query string
-
-	// Check for piped input
-	if isPipeInput() {
-		input, err := readFromStdin()
-		if err != nil {
-			fmt.Fprintf(os.Stderr, "Error reading from stdin: %v\n", err)
-			return
-		}
-		query = strings.TrimSpace(input)
-		if query == "" {
-			fmt.Fprintf(os.Stderr, "Error: empty input from stdin\n")
-			return
-		}
-	} else if len(args) == 0 {
+	// Discover queries
+	queries, batchMode, err := discoverQueries(args)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "Error: %v\n", err)
+		return
+	}
+	if len(queries) == 0 {
 		cmd.Help()
 		return
-	} else {
-		query = strings.Join(args, " ")
 	}
 
 	// Ensure config file exists for actual searches
@@ -253,7 +248,9 @@ func runSearch(cmd *cobra.Command, args []string) {
 		config.ResultCount = 1
 	}
 
-	// Validate config: require at least one SearXNG instance when using searxng engine
+	// Batch mode needs a validated engine check up front too, but a batch
+	// spanning engines would need per-query checks; one invocation keeps one
+	// engine selection for the whole batch, exactly like a single search.
 	engineToUse := searchOpts.ExplicitEngine
 	if engineToUse == "" {
 		engineToUse = config.Engine
@@ -291,37 +288,45 @@ func runSearch(cmd *cobra.Command, args []string) {
 		searchOpts.SafeSearch = config.SafeSearch
 	}
 
-	// Record query in history
-	_ = appendHistory(query)
+	// Record the queries in history, under the same cross-process lock. Batch
+	// mode appends every query, so a batch is traceable in sx history.
+	for _, query := range queries {
+		if err := appendHistory(query); err != nil {
+			fmt.Fprintf(os.Stderr, "Warning: history: %v\n", err)
+		}
+	}
 
-	searchOpts.PageNo = 1
+	// Batch mode is its own top-level path, never fan-out inside interactive
+	// mode. text/html extraction renders per-result pages rather than per
+	// query, so it stays a single-query feature; interactive paging is banned
+	// because a batch is written whole.
+	if batchMode {
+		switch {
+		case searchOpts.TextOnly || searchOpts.HTMLOnly || searchOpts.Interactive:
+			fmt.Fprintf(os.Stderr, "Error: --batch cannot be combined with --text, --html or --interactive\n")
+			return
+		}
+		runBatch(queries)
+		return
+	}
+
+	query := queries[0]
 	startAt := 0
 	var allResults []SearchResult
-	var usedEngine string
 
 	for {
-		// Fetch results until we have enough
-		for len(allResults) < startAt+config.ResultCount {
-			results, engine, err := performSearch(query, config, &searchOpts, backendMgr, searchOpts.ExplicitEngine)
-			if err != nil {
-				fmt.Fprintf(os.Stderr, "Search error: %v\n", err)
-				return
-			}
-			if usedEngine == "" {
-				usedEngine = engine
-			}
-
-			if len(results) == 0 {
-				break
-			}
-
-			allResults = append(allResults, results...)
-			if config.ResultCount == 0 {
-				break
-			}
-			searchOpts.PageNo++
+		// Fetch the requested count through the same policy batch mode uses:
+		// runQueryPages pages until the count is filled and truncates overrun,
+		// so -n 5 emits exactly 5 in either path. Later iterations happen only
+		// when the interactive pager commits a new query/page/range/site.
+		opts := searchOpts
+		opts.Query = query
+		results, _, err := runQueryPages(&opts, backendMgr, searchOpts.ExplicitEngine)
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "Search error: %v\n", err)
+			return
 		}
-
+		allResults = results
 		if len(allResults) == 0 {
 			fmt.Println("No results found.")
 			return

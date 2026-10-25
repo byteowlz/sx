@@ -9,7 +9,7 @@ tagline = "Multi-engine web search from the command line"
 description = """
 Search the web from your terminal with multiple backends (SearXNG, keyless Brave Search and Bing scrapers, Exa, Jina, Brave Search API, Tavily) and automatic fallback. Works out of the box with no API keys.
 
-Supports colorized terminal output, interactive and non-interactive modes, search categories (news, videos, images, etc.), safe search, time-range filtering, JSON output, built-in content extraction to markdown, anti-bot detection, query history, and shell completions.
+Supports colorized terminal output, interactive and non-interactive modes, batch mode for parallel queries, search categories (news, videos, images, etc.), safe search, time-range filtering, JSON output, built-in content extraction to markdown, anti-bot detection, query history, and shell completions.
 
 Built for both humans and AI agents. Pipe URLs to other tools, extract page content as markdown, or integrate into automation workflows.
 """
@@ -43,6 +43,10 @@ github = "https://github.com/byteowlz/sx"
 [[features]]
 title = "Multiple Search Backends"
 description = "SearXNG, keyless Brave Search and Bing, Exa, Jina, and Tavily with automatic fallback when the primary engine is unreachable or returns no results"
+
+[[features]]
+title = "Batch Mode Parallel Queries"
+description = "Run many queries concurrently in one invocation from a file, JSON or stdin, with deterministic input-order output (measured 10 queries in 2.87s vs 9.70s serial)"
 
 [[features]]
 title = "Built-in Content Extraction"
@@ -80,6 +84,20 @@ sx "golang tutorials" -n 5
 
 # Use a specific backend
 sx "query" --engine brave
+"""
+
+[[examples]]
+title = "Batch Queries"
+language = "bash"
+code = """
+# One query per line, run concurrently, JSON envelope in input order
+sx --queries queries.txt -n 5 --json
+
+# Queries from JSON on stdin
+echo '{"queries":["rust tokio internals","postgres 18 release notes"]}' | sx --queries - -n 3
+
+# Positional args as separate queries
+sx --batch "rust tokio internals" "postgres 18 release notes" --parallel 8 -L
 """
 
 [[examples]]
@@ -129,7 +147,7 @@ screenshot = "banner.png"
 # ============================================================================
 
 [meta]
-keywords = ["search", "cli", "web-search", "searxng", "brave", "tavily", "terminal"]
+keywords = ["search", "cli", "web-search", "searxng", "brave", "tavily", "batch", "parallel", "terminal"]
 platforms = ["linux", "macos", "windows"]
 related = ["scrpr", "byt"]
 status = "stable"

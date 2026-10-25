@@ -33,6 +33,9 @@ type Config struct {
 	HistoryEnabled  bool     `toml:"history_enabled"`
 	MaxHistory      int      `toml:"max_history"`
 
+	// Batch mode (parallel queries in one invocation)
+	BatchParallelism int `toml:"batch_parallelism"`
+
 	// Multi-engine support
 	Engine          string       `toml:"engine"`
 	FallbackEngines []string     `toml:"fallback_engines,omitempty"`
@@ -86,6 +89,7 @@ const (
 	defaultDefaultOutput   = ""
 	defaultHistoryEnabled  = true
 	defaultMaxHistory      = 100
+	defaultBatchParallel   = 4
 )
 
 var defaultURLHandlers = map[string]string{
@@ -98,23 +102,34 @@ func getConfigDir() string {
 	return appDir(baseConfig)
 }
 
+// fallbackConfig returns the loaded config, or the default config when none
+// has loaded yet. Renderers and helpers read config through this so they never
+// dereference nil (tests run before main, embedders may skip config load).
+func fallbackConfig() *Config {
+	if config != nil {
+		return config
+	}
+	return getDefaultConfig()
+}
+
 func getDefaultConfig() *Config {
 	return &Config{
-		SearxngURL:      "",
-		SearxngStrategy: defaultSearxngStrategy,
-		ResultCount:     defaultResultCount,
-		SafeSearch:      defaultSafeSearch,
-		Expand:          defaultExpand,
-		HTTPMethod:      defaultHTTPMethod,
-		Timeout:         defaultTimeout,
-		NoVerifySSL:     defaultNoVerifySSL,
-		NoUserAgent:     defaultNoUserAgent,
-		NoColor:         defaultNoColor,
-		Debug:           defaultDebug,
-		DefaultOutput:   defaultDefaultOutput,
-		HistoryEnabled:  defaultHistoryEnabled,
-		MaxHistory:      defaultMaxHistory,
-		Engine:          "searxng",
+		SearxngURL:       "",
+		SearxngStrategy:  defaultSearxngStrategy,
+		ResultCount:      defaultResultCount,
+		SafeSearch:       defaultSafeSearch,
+		Expand:           defaultExpand,
+		HTTPMethod:       defaultHTTPMethod,
+		Timeout:          defaultTimeout,
+		NoVerifySSL:      defaultNoVerifySSL,
+		NoUserAgent:      defaultNoUserAgent,
+		NoColor:          defaultNoColor,
+		Debug:            defaultDebug,
+		DefaultOutput:    defaultDefaultOutput,
+		HistoryEnabled:   defaultHistoryEnabled,
+		MaxHistory:       defaultMaxHistory,
+		BatchParallelism: defaultBatchParallel,
+		Engine:           "searxng",
 		// Keyless engines: searches keep working with zero configuration.
 		// brave-web first: Bing serves decoy results to bot-classified
 		// clients, while Brave's HTML results have proven trustworthy.

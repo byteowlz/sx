@@ -55,7 +55,11 @@ debug = false
 # Default output mode (optional, set to "interactive" to default to interactive mode)
 # default_output = ""
 
-# Query history
+# Batch mode: queries executed concurrently in one invocation (default 4)
+batch_parallelism = 4
+
+# Query history (writes are cross-process locked; concurrent sx processes no
+# longer lose entries in the trim path)
 history_enabled = true
 max_history = 100
 

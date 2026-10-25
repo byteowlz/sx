@@ -139,28 +139,72 @@ func initBackendManager(config *Config) *backends.Manager {
 	return mgr
 }
 
-// performSearch executes a search using the backend manager
-func performSearch(query string, config *Config, searchOpts *SearchOptions, mgr *backends.Manager, explicitEngine string) ([]backends.SearchResult, string, error) {
+// performSearch executes one backend call for one query page. It converts the
+// invocation's app options into the backend's, and is the only seam both
+// runSearch and batch mode use.
+func performSearch(query string, pageNo int, optsIn *SearchOptions, config *Config, mgr *backends.Manager, explicitEngine string) ([]backends.SearchResult, string, error) {
 	opts := backends.SearchOptions{
 		Query:      query,
-		Categories: searchOpts.Categories,
-		Engines:    searchOpts.SearxngEngines,
-		Language:   searchOpts.Language,
-		TimeRange:  searchOpts.TimeRange,
-		Site:       searchOpts.Site,
-		SafeSearch: searchOpts.SafeSearch,
-		PageNo:     searchOpts.PageNo,
+		Categories: optsIn.Categories,
+		Engines:    optsIn.SearxngEngines,
+		Language:   optsIn.Language,
+		TimeRange:  optsIn.TimeRange,
+		Site:       optsIn.Site,
+		SafeSearch: optsIn.SafeSearch,
+		PageNo:     pageNo,
 		NumResults: config.ResultCount,
 	}
 
-	// If an explicit engine was requested via --engine flag, use only that
 	if explicitEngine != "" {
 		results, err := mgr.SearchExplicit(explicitEngine, opts)
 		return results, explicitEngine, err
 	}
-
-	// Otherwise use primary + fallback chain
 	return mgr.Search(opts)
+}
+
+// runQueryPages runs the page loop for one query using the same app options a
+// lone invocation passes: it pages until NumResults are held, stops at an
+// empty page, and keeps the fallback chain. Batch mode reuses this whole.
+func runQueryPages(opts *SearchOptions, mgr *backends.Manager, explicitEngine string) ([]backends.SearchResult, string, error) {
+	var allResults []backends.SearchResult
+	var usedEngine string
+
+	// Each backend call returns its own page-sized slice; stop once the
+	// requested page count is filled OR split the last overrun page down to
+	// exactly that count. A -n 5 search that fetched 10 rows over one page used
+	// to emit all 10 (values before this fix), so truncation is part of the
+	// page policy, not a display concern.
+	// ResultCount 0 means "all results": one page, no truncation, stop.
+	// Otherwise fetch pages until the count is filled, splitting the last
+	// overrun page down to the requested count.
+	// A single page is enough for "all" because every backend returns everything
+	// it is willing to serve in one response, capped by its own page size.
+	pageSize := config.ResultCount
+	if pageSize == 0 {
+		pageSize = 1
+	}
+
+	for len(allResults) < pageSize {
+		results, engine, err := performSearch(opts.Query, opts.PageNo, opts, config, mgr, explicitEngine)
+		if err != nil {
+			return allResults, usedEngine, err
+		}
+		if usedEngine == "" {
+			usedEngine = engine
+		}
+
+		if len(results) == 0 {
+			break
+		}
+
+		allResults = append(allResults, results...)
+		opts.PageNo++
+	}
+
+	if config.ResultCount > 0 && len(allResults) > config.ResultCount {
+		allResults = allResults[:config.ResultCount]
+	}
+	return allResults, usedEngine, nil
 }
 
 func validateCategory(category string) bool {

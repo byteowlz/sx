@@ -11,7 +11,15 @@
     },
     "engine": {
       "type": "string",
-      "enum": ["searxng", "brave", "tavily", "exa", "jina"],
+      "enum": [
+        "searxng",
+        "bing",
+        "brave-web",
+        "brave",
+        "tavily",
+        "exa",
+        "jina"
+      ],
       "default": "searxng",
       "description": "Primary search engine backend"
     },
@@ -19,7 +27,15 @@
       "type": "array",
       "items": {
         "type": "string",
-        "enum": ["searxng", "brave", "tavily", "exa", "jina"]
+        "enum": [
+          "searxng",
+          "bing",
+          "brave-web",
+          "brave",
+          "tavily",
+          "exa",
+          "jina"
+        ]
       },
       "description": "Fallback engines tried in order if primary fails"
     },
@@ -29,12 +45,17 @@
     },
     "searxng_urls": {
       "type": "array",
-      "items": { "type": "string" },
+      "items": {
+        "type": "string"
+      },
       "description": "Additional SearXNG instance URLs for failover"
     },
     "searxng_strategy": {
       "type": "string",
-      "enum": ["ordered", "parallel-fastest"],
+      "enum": [
+        "ordered",
+        "parallel-fastest"
+      ],
       "default": "ordered",
       "description": "SearXNG multi-instance strategy"
     },
@@ -55,7 +76,11 @@
     },
     "safe_search": {
       "type": "string",
-      "enum": ["none", "moderate", "strict"],
+      "enum": [
+        "none",
+        "moderate",
+        "strict"
+      ],
       "default": "strict",
       "description": "Safe search filtering level"
     },
@@ -66,7 +91,10 @@
     },
     "http_method": {
       "type": "string",
-      "enum": ["GET", "POST"],
+      "enum": [
+        "GET",
+        "POST"
+      ],
       "default": "GET",
       "description": "HTTP method for SearXNG requests"
     },
@@ -113,12 +141,16 @@
     },
     "categories": {
       "type": "array",
-      "items": { "type": "string" },
+      "items": {
+        "type": "string"
+      },
       "description": "Default search categories"
     },
     "engines": {
       "type": "array",
-      "items": { "type": "string" },
+      "items": {
+        "type": "string"
+      },
       "description": "Default SearXNG search engines (duckduckgo, google, brave, etc.)"
     },
     "language": {
@@ -140,6 +172,13 @@
     },
     "engines_tavily": {
       "$ref": "#/definitions/TavilyConfig"
+    },
+    "batch_parallelism": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 100,
+      "default": 4,
+      "description": "Number of queries executed concurrently in batch mode"
     }
   },
   "additionalProperties": false,
@@ -150,7 +189,11 @@
       "properties": {
         "mode": {
           "type": "string",
-          "enum": ["auto", "api", "mcp"],
+          "enum": [
+            "auto",
+            "api",
+            "mcp"
+          ],
           "default": "auto",
           "description": "Exa mode selection"
         },
@@ -219,7 +262,10 @@
         },
         "search_depth": {
           "type": "string",
-          "enum": ["basic", "advanced"],
+          "enum": [
+            "basic",
+            "advanced"
+          ],
           "default": "basic",
           "description": "Search depth: basic (1 credit) or advanced (2 credits)"
         },
