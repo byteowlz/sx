@@ -18,7 +18,8 @@
         "brave",
         "tavily",
         "exa",
-        "jina"
+        "jina",
+        "openserp"
       ],
       "default": "searxng",
       "description": "Primary search engine backend"
@@ -34,7 +35,8 @@
           "brave",
           "tavily",
           "exa",
-          "jina"
+          "jina",
+          "openserp"
         ]
       },
       "description": "Fallback engines tried in order if primary fails"
@@ -179,6 +181,28 @@
       "maximum": 100,
       "default": 4,
       "description": "Number of queries executed concurrently in batch mode"
+    },
+    "openserp_url": {
+      "type": "string",
+      "description": "OpenSERP instance URL (opt-in backend for --engine openserp)"
+    },
+    "openserp_engines": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "enum": [
+          "google",
+          "bing",
+          "duckduckgo",
+          "yandex",
+          "baidu",
+          "ecosia"
+        ]
+      },
+      "default": [
+        "google"
+      ],
+      "description": "OpenSERP engines to query in mega mode"
     }
   },
   "additionalProperties": false,

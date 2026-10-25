@@ -18,6 +18,7 @@ This is a Go port of the original Python [searxngr](https://github.com/scross01/
 - **Multiple search backends** - SearXNG, Exa, Jina, Brave Search, Tavily with automatic fallback
 - **Keyless fallback engines** - built-in `brave-web` and `bing` scrapers keep searches working with no API keys and no SearXNG instance
 - **Multi-instance SearXNG failover** - ordered or parallel-fastest strategy
+- **OpenSERP backend** - opt-in Google results from a self-hosted OpenSERP instance when SearXNG is unavailable or blocked
 - **Terminal-based interface** with colorized output
 - **Non-interactive by default** for scripting; `-i` for interactive mode
 - **Search engine selection** (bing, duckduckgo, google, etc. via SearXNG)
@@ -67,6 +68,10 @@ fallback_engines = ["brave-web", "bing", "tavily", "exa", "jina"]
 searxng_url = "https://searxng.example.com"
 searxng_urls = ["https://searxng-backup-1.example.com", "https://searxng-backup-2.example.com"]
 searxng_strategy = "ordered" # ordered or parallel-fastest
+
+# OpenSERP (optional, opt-in): self-hosted SERP API for --engine openserp
+openserp_url = "http://127.0.0.1:7000"
+openserp_engines = ["google"]
 # searxng_username = ""
 # searxng_password = ""
 
@@ -137,6 +142,7 @@ sx "golang tutorials" -n 5
 ```shell
 # Use a specific backend
 sx "query" --engine exa
+sx "query" --engine openserp   # self-hosted OpenSERP (Google via browser rendering)
 sx "query" --engine jina
 sx "query" --engine brave
 sx "query" --engine tavily
@@ -272,6 +278,8 @@ Flags:
   -N, --news                 news category shortcut
       --no-verify-ssl        skip SSL verification
       --nocolor              disable colors
+      --openserp-engines strings   OpenSERP engines (default google)
+      --openserp-url string       OpenSERP instance URL
       --noua                 disable user agent
       --batch                treat args or stdin lines as one query each (parallel)
   -n, --num int              results per query (default 10; 0 = all)
@@ -298,6 +306,7 @@ Flags:
 | Backend | Auth | Free Tier | Best For |
 |---------|------|-----------|----------|
 | **SearXNG** | None (self-hosted) | Unlimited | Privacy, full control |
+| **openserp** | Self-hosted OpenSERP + Chrome | Unlimited | Google results when SearXNG is down or blocked |
 | **brave-web** | None (HTML scraper) | Best-effort | Keyless fallback, works out of the box |
 | **bing** | None (HTML scraper) | Best-effort | Keyless fallback; rejects Bing's bot-decoy result pages |
 | **Exa** | API key or MCP | Varies by plan/MCP setup | Research-focused search, MCP workflows |

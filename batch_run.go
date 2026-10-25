@@ -84,7 +84,15 @@ func batchRun(queries []string, parallel int, mgr *backends.Manager, explicitEng
 		<-job.done
 		entry := job.entry
 		entry.Query = queries[i]
-		entry.Results = append([]backends.SearchResult(nil), entry.Results...)
+		if entry.Results == nil {
+			// Failed and empty entries serialize as [] not null: agents
+			// iterating the envelope should never need a nil check. Done here
+			// (not in executeBatchEntry) so the defensive copy below cannot
+			// re-nil an emptied slice.
+			entry.Results = []backends.SearchResult{}
+		} else {
+			entry.Results = append([]backends.SearchResult(nil), entry.Results...)
+		}
 		entries[i] = entry
 	}
 	wg.Wait()

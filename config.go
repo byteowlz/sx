@@ -36,6 +36,10 @@ type Config struct {
 	// Batch mode (parallel queries in one invocation)
 	BatchParallelism int `toml:"batch_parallelism"`
 
+	// OpenSERP: self-hosted browser-rendered SERP API (opt-in infrastructure)
+	OpenserpURL     string   `toml:"openserp_url,omitempty"`
+	OpenserpEngines []string `toml:"openserp_engines,omitempty"`
+
 	// Multi-engine support
 	Engine          string       `toml:"engine"`
 	FallbackEngines []string     `toml:"fallback_engines,omitempty"`
@@ -129,6 +133,7 @@ func getDefaultConfig() *Config {
 		HistoryEnabled:   defaultHistoryEnabled,
 		MaxHistory:       defaultMaxHistory,
 		BatchParallelism: defaultBatchParallel,
+		OpenserpEngines:  []string{"google"},
 		Engine:           "searxng",
 		// Keyless engines: searches keep working with zero configuration.
 		// brave-web first: Bing serves decoy results to bot-classified

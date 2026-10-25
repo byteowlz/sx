@@ -25,6 +25,12 @@ searxng_strategy = "ordered"
 # searxng_username = "username"
 # searxng_password = "password"
 
+# OpenSERP instance (optional, opt-in). Self-hosted browser-rendered SERP API
+# (github.com/karust/openserp) for Google results when SearXNG is down or
+# blocked. Requires running OpenSERP + Chrome infrastructure.
+# openserp_url = "http://127.0.0.1:7000"
+# openserp_engines = ["google"]
+
 # Number of results to show per page (default: 10)
 result_count = 10
 

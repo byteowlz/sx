@@ -54,6 +54,8 @@ func main() {
 
 	// Add flags
 	rootCmd.Flags().StringVar(&config.SearxngURL, "searxng-url", config.SearxngURL, "Primary SearXNG instance URL")
+	rootCmd.Flags().StringVar(&config.OpenserpURL, "openserp-url", config.OpenserpURL, "OpenSERP instance URL (for --engine openserp)")
+	rootCmd.Flags().StringSliceVar(&config.OpenserpEngines, "openserp-engines", config.OpenserpEngines, "OpenSERP engines to query (default google)")
 	rootCmd.Flags().StringSliceVar(&config.SearxngURLs, "searxng-urls", config.SearxngURLs, "Additional SearXNG instance URLs for failover")
 	rootCmd.Flags().StringVar(&config.SearxngStrategy, "searxng-strategy", config.SearxngStrategy, "SearXNG instance strategy (ordered, parallel-fastest)")
 	rootCmd.Flags().StringSliceVar(&searchOpts.Categories, "categories", nil, fmt.Sprintf("list of categories to search in: %s", strings.Join(searxngCategories, ", ")))
@@ -323,8 +325,10 @@ func runSearch(cmd *cobra.Command, args []string) {
 		opts.Query = query
 		results, _, err := runQueryPages(&opts, backendMgr, searchOpts.ExplicitEngine)
 		if err != nil {
+			// Every backend failed. Exit non-zero like an all-failed batch so
+			// scripts and agents read failure from the process status.
 			fmt.Fprintf(os.Stderr, "Search error: %v\n", err)
-			return
+			os.Exit(1)
 		}
 		allResults = results
 		if len(allResults) == 0 {

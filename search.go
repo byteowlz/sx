@@ -106,6 +106,15 @@ func initBackendManager(config *Config) *backends.Manager {
 	mgr.Register(backends.NewBingBackend(time.Duration(config.Timeout) * time.Second))
 	mgr.Register(backends.NewBraveWebBackend(time.Duration(config.Timeout) * time.Second))
 
+	// Register OpenSERP backend (self-hosted browser-rendered SERP API; opt-in,
+	// requires running infrastructure, so it is never in the default fallbacks)
+	mgr.Register(backends.NewOpenserpBackend(
+		config.OpenserpURL,
+		config.OpenserpEngines,
+		time.Duration(config.Timeout)*time.Second,
+		config.NoVerifySSL,
+	))
+
 	// Register Jina backend (keyed or keyless)
 	jinaAPIKey := config.EnginesJina.APIKey
 	if envKey := os.Getenv("JINA_API_KEY"); envKey != "" {
@@ -257,5 +266,5 @@ func expandTimeRange(timeRange string) string {
 
 // validEngineNames returns all valid engine names for help text
 func validEngineNames() string {
-	return strings.Join([]string{"searxng", "bing", "brave-web", "brave", "tavily", "exa", "jina"}, ", ")
+	return strings.Join([]string{"searxng", "bing", "brave-web", "brave", "tavily", "exa", "jina", "openserp"}, ", ")
 }

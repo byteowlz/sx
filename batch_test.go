@@ -337,9 +337,17 @@ func TestBatchRun_FailureSemantics(t *testing.T) {
 	if !strings.Contains(entries[1].Error, "unresponsive") {
 		t.Errorf("error should mention the upstream cause: %q", entries[1].Error)
 	}
-	// Results are never conjured for a failed query.
+	// Results are never conjured for a failed query, and a failed entry
+	// serializes as [] rather than null so consumers need no nil check.
 	if len(entries[1].Results) != 0 {
 		t.Errorf("failed query results = %d, want 0", len(entries[1].Results))
+	}
+	data, err := json.Marshal(entries[1])
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(data), `"results":[]`) {
+		t.Errorf("failed entry should serialize results as [], got: %s", data)
 	}
 }
 
