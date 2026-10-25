@@ -32,6 +32,9 @@ legacy. Go binaries report `version dev`; byt has no ldflags injection yet.
 - Backends implement `backends.SearchBackend`; register in
   `initBackendManager` (search.go). Empty page + unresponsive engines must
   surface as `ErrCodeDegraded`, never as silent success.
-- Never edit `~/.config/sx/config.toml` of the user from code; defaults live in
-  config.go and mirror examples/config.toml + examples/config.schema.json (keep
-  all three in sync when touching config).
+- The ONLY code path that writes the user's `~/.config/sx/config.toml` is
+  `sx setup openserp --write-config`, and it may only fill unset openserp keys,
+  inserting before the first `[table]` header (top-level TOML keys after a
+  table header parse into that table - observed live). Defaults live in
+  config.go and mirror examples/config.toml + examples/config.schema.json
+  (keep all three in sync when touching config).

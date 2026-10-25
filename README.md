@@ -189,6 +189,24 @@ sx "query" -L -n 5 | scrpr -B jina --format markdown
 sx "query" -L -n 10 | scrpr --delay 0.5 --continue-on-error
 ```
 
+### Setup an Optional Backend (OpenSERP)
+
+`sx setup openserp` installs the OpenSERP binary (prebuilt GitHub release,
+sha256-verified against the published digest) into `~/.local/bin`, checks for a
+usable Chrome/Chromium (required; never installed for you), probes the server,
+and prints exactly what is missing. `--check` reports without installing,
+`--json` emits a machine-readable readiness report for agents, and
+`--write-config` fills `openserp_url` in your config when unset.
+
+```shell
+sx setup openserp              # install + readiness report
+sx setup openserp --check --json
+sx setup openserp --write-config --release v0.8.15
+```
+
+Running OpenSERP is a service decision: `~/.local/bin/openserp serve -a
+127.0.0.1 -p 7000` when needed, or a dpty recipe for always-on hosting.
+
 ### Batch Mode (Parallel Queries)
 
 Agents need several searches at once. Batch mode runs them concurrently in one
