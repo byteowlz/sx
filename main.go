@@ -178,6 +178,7 @@ PowerShell:
 
 	rootCmd.AddCommand(historyCmd)
 	rootCmd.AddCommand(completionCmd)
+	rootCmd.AddCommand(newSetupCmd())
 
 	if err := rootCmd.Execute(); err != nil {
 		os.Exit(1)
