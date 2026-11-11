@@ -1,4 +1,4 @@
-package main
+package cli
 
 // setup.go: `sx setup <engine>` - optional-component installer and readiness
 // checker, currently for the openserp backend.

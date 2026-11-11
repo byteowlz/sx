@@ -1,4 +1,4 @@
-package main
+package cli
 
 // batch_run.go: the worker pool, per-query execution and batch output.
 // Orchestration only; per-query search reuses runQueryPages from search.go.

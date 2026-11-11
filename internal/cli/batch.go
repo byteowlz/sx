@@ -1,4 +1,4 @@
-package main
+package cli
 
 // batch.go: input discovery and the batch envelope types.
 //

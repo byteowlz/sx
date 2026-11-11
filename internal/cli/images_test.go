@@ -1,4 +1,4 @@
-package main
+package cli
 
 import (
 	"context"
@@ -25,7 +25,7 @@ func TestImageCLIHelper(t *testing.T) {
 		t.Fatal(err)
 	}
 	os.Args = append([]string{"sx"}, args...)
-	main()
+	Run("dev")
 }
 
 func runImageCLI(t *testing.T, args ...string) (string, string, error) {
