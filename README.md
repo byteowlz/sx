@@ -151,6 +151,31 @@ sx "query" --engine tavily
 sx "query"
 ```
 
+### Image Search
+
+```shell
+sx "red panda wildlife" --images -n 10 --json --clean
+sx "red panda wildlife" --images -e "bing images" -L
+sx --batch "forest landscape" "mountain lake" --images --json
+sx "red panda wildlife" --images --engine openserp \
+  --openserp-engines bing,duckduckgo --safe-search none --json
+```
+
+`--images` (`-I`) and `--categories images` use image-capable backends only:
+SearXNG and OpenSERP. Web-only fallbacks are skipped; an explicitly selected
+unsupported backend fails rather than returning web results.
+
+For Oqto/agent consumers, `url` is the source page, `img_src` is the image
+asset URL, and `thumbnail_src`, `width`, `height`, and `resolution` are
+included when supplied. Providers may return proxy assets or omit dimensions.
+`-L` emits `img_src`, not source pages or the separate thumbnail field. Searches
+do not download images, verify availability, or establish reuse rights.
+
+SearXNG forwards safe-search policy. OpenSERP's image API has no safe-search
+control, so `strict`/`moderate` fail explicitly; using it requires
+`--safe-search none`. CAPTCHA/rate-limit errors remain failures. Image queries
+cannot mix categories or use `--text`/`--html`.
+
 ### Output Links for Piping
 
 ```shell
@@ -287,6 +312,7 @@ Flags:
   -h, --help                 help for sx
   -H, --html                 fetch raw HTML with anti-bot headers
       --http-method string   GET or POST for SearXNG (default "GET")
+  -I, --images               image search (SearXNG/OpenSERP); -L emits image assets
   -i, --interactive          enter interactive mode after results
       --json                 JSON output
   -l, --language string      search language

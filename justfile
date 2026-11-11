@@ -28,6 +28,14 @@ check:
 test:
     go test ./...
 
+# Run image-search contract and CLI regressions (offline fixtures)
+test-images:
+    go test ./... -run 'Image' -count=1
+
+# Run concurrency checks
+test-race:
+    go test -race ./...
+
 # Run tests with verbose output
 test-v:
     go test -v ./...

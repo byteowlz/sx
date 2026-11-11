@@ -57,6 +57,10 @@ title = "Multiple Output Formats"
 description = "Colorized terminal output, JSON, links-only, and raw HTML modes"
 
 [[features]]
+title = "Image Search"
+description = "SearXNG and OpenSERP image search with asset/source URLs, thumbnails, optional dimensions, and image-only fallbacks"
+
+[[features]]
 title = "Search Categories & Filtering"
 description = "General, news, images, videos, science, social media, files with safe search and time-range filtering"
 

@@ -73,6 +73,16 @@ type openserpResult struct {
 	Snippet string `json:"snippet"`
 	Engine  string `json:"engine"`
 	Domain  string `json:"domain"`
+	Image   struct {
+		URL       string `json:"url"`
+		Thumbnail string `json:"thumbnail"`
+		Width     int    `json:"width"`
+		Height    int    `json:"height"`
+	} `json:"image"`
+	Source struct {
+		PageURL string `json:"page_url"`
+		Domain  string `json:"domain"`
+	} `json:"source"`
 }
 
 // openserpMeta carries per-engine outcome; engines_failed distinguishes a
@@ -98,7 +108,11 @@ func (o *OpenserpBackend) Search(opts SearchOptions) ([]SearchResult, error) {
 		}
 	}
 
-	u, err := url.Parse(strings.TrimRight(o.BaseURL, "/") + "/mega/search")
+	endpoint, err := o.searchEndpoint(opts)
+	if err != nil {
+		return nil, err
+	}
+	u, err := url.Parse(strings.TrimRight(o.BaseURL, "/") + endpoint)
 	if err != nil {
 		return nil, &BackendError{
 			Backend: o.Name(),
@@ -190,8 +204,28 @@ func (o *OpenserpBackend) Search(opts SearchOptions) ([]SearchResult, error) {
 		}
 	}
 
-	results := make([]SearchResult, len(env.Results))
-	for i, r := range env.Results {
+	if IsImageSearch(opts) && env.Results == nil {
+		return nil, o.wrap(fmt.Errorf("image response is missing its results array"), ErrCodeInvalidResponse)
+	}
+	return o.mapResults(env.Results, IsImageSearch(opts))
+}
+
+// searchEndpoint keeps capability/policy decisions separate from HTTP handling.
+func (o *OpenserpBackend) searchEndpoint(opts SearchOptions) (string, error) {
+	if !IsImageSearch(opts) {
+		return "/mega/search", nil
+	}
+	// The upstream image API has no safe-search control. Never silently weaken
+	// a requested filtering policy; callers can choose SearXNG instead.
+	if opts.SafeSearch != "" && opts.SafeSearch != "none" {
+		return "", unsupportedImages(o.Name(), "image safe-search is unavailable; use SearXNG or explicitly --safe-search none")
+	}
+	return "/mega/image", nil
+}
+
+func (o *OpenserpBackend) mapResults(hits []openserpResult, images bool) ([]SearchResult, error) {
+	results := make([]SearchResult, len(hits))
+	for i, r := range hits {
 		results[i] = SearchResult{
 			Title:    r.Title,
 			URL:      r.URL,
@@ -200,6 +234,17 @@ func (o *OpenserpBackend) Search(opts SearchOptions) ([]SearchResult, error) {
 			Engines:  []string{r.Engine},
 			Template: "default.html",
 		}
+		if images {
+			results[i].URL = r.Source.PageURL
+			results[i].ImgSrc = r.Image.URL
+			results[i].ThumbnailSrc = r.Image.Thumbnail
+			results[i].Width = r.Image.Width
+			results[i].Height = r.Image.Height
+			results[i].Source = r.Source.Domain
+		}
+	}
+	if images {
+		return normalizeImages(o.Name(), results)
 	}
 	return results, nil
 }

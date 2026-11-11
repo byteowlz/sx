@@ -29,6 +29,11 @@ legacy. Go binaries report `version dev`; byt has no ldflags injection yet.
 - History writes (append + trim) hold the cross-process flock
   (lock_unix.go/lock_nounix.go); never write `$XDG_STATE_HOME/sx/history`
   without it. Trim rewrites via `.tmp` + rename.
+- Image queries use the optional `backends.ImageSearchBackend` contract. Never
+  fall back to a web-only search for `images`. Keep `url` (source page),
+  `img_src` (upstream image asset), `thumbnail_src`, and optional dimensions
+  separate. OpenSERP image safe-search is unsupported: reject strict/moderate,
+  never silently downgrade. Image search does not imply image reuse rights.
 - Backends implement `backends.SearchBackend`; register in
   `initBackendManager` (search.go). Empty page + unresponsive engines must
   surface as `ErrCodeDegraded`, never as silent success.

@@ -20,6 +20,9 @@ type SearchResult struct {
 	Source        string                 `json:"source"`
 	Resolution    string                 `json:"resolution"`
 	ImgSrc        string                 `json:"img_src"`
+	ThumbnailSrc  string                 `json:"thumbnail_src,omitempty"`
+	Width         int                    `json:"width,omitempty"`
+	Height        int                    `json:"height,omitempty"`
 	Address       map[string]interface{} `json:"address"`
 	Longitude     float64                `json:"longitude"`
 	Latitude      float64                `json:"latitude"`
@@ -68,6 +71,12 @@ type SearchBackend interface {
 	IsAvailable() bool
 }
 
+// ImageSearchBackend is optional. The manager never substitutes web search
+// when an image query reaches a backend that does not implement this contract.
+type ImageSearchBackend interface {
+	SearchImages(opts SearchOptions) ([]SearchResult, error)
+}
+
 // BackendError represents an error from a specific backend
 type BackendError struct {
 	Backend string
@@ -92,4 +101,5 @@ const (
 	ErrCodeRateLimit              // Rate limited
 	ErrCodeInvalidResponse        // Invalid/malformed response
 	ErrCodeDegraded               // Backend reachable but its upstream sources are failing
+	ErrCodeUnsupported            // Backend cannot honor the requested search mode/filter
 )

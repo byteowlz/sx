@@ -163,8 +163,8 @@ func renderBatchLinks(entries []BatchEntry) error {
 	var out strings.Builder
 	for _, e := range entries {
 		for _, r := range e.Results {
-			if r.URL != "" {
-				out.WriteString(r.URL)
+			if link := resultLink(r); link != "" {
+				out.WriteString(link)
 				out.WriteByte('\n')
 			}
 		}

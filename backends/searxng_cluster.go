@@ -91,7 +91,7 @@ func (m *MultiSearxngBackend) Search(opts SearchOptions) ([]SearchResult, error)
 func (m *MultiSearxngBackend) searchOrdered(instances []*SearxngBackend, opts SearchOptions) ([]SearchResult, error) {
 	var errs []error
 	for _, instance := range instances {
-		results, err := instance.Search(opts)
+		results, err := searchBackend(instance, opts)
 		if err == nil {
 			return results, nil
 		}
@@ -112,7 +112,7 @@ func (m *MultiSearxngBackend) searchParallelFastest(instances []*SearxngBackend,
 	for _, instance := range instances {
 		inst := instance
 		go func() {
-			results, err := inst.Search(opts)
+			results, err := searchBackend(inst, opts)
 			ch <- result{results: results, err: err}
 		}()
 	}

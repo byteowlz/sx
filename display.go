@@ -231,6 +231,9 @@ func categoryFieldsText(result SearchResult, dim *color.Color) string {
 	if result.ImgSrc != "" {
 		out.WriteString("     " + dim.Sprintf("[%s]", "Image: "+result.ImgSrc) + "\n")
 	}
+	if result.Category == "images" && result.Resolution != "" {
+		out.WriteString("     " + dim.Sprint(result.Resolution) + "\n")
+	}
 	if result.Metadata != "" {
 		out.WriteString("     " + dim.Sprintf("[%s]", "Metadata: "+result.Metadata) + "\n")
 	}
@@ -685,6 +688,15 @@ func cleanSearchResult(result SearchResult) map[string]interface{} {
 	if result.ImgSrc != "" {
 		cleaned["img_src"] = result.ImgSrc
 	}
+	if result.ThumbnailSrc != "" {
+		cleaned["thumbnail_src"] = result.ThumbnailSrc
+	}
+	if result.Width > 0 {
+		cleaned["width"] = result.Width
+	}
+	if result.Height > 0 {
+		cleaned["height"] = result.Height
+	}
 	if len(result.Address) > 0 {
 		cleaned["address"] = result.Address
 	}
@@ -789,8 +801,8 @@ func printLinksOnly(results []SearchResult, outputFile string) error {
 	}
 
 	for _, result := range results {
-		if result.URL != "" {
-			fmt.Fprintln(output, result.URL)
+		if link := resultLink(result); link != "" {
+			fmt.Fprintln(output, link)
 		}
 	}
 

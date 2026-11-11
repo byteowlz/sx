@@ -97,12 +97,16 @@ func main() {
 	rootCmd.Flags().MarkShorthandDeprecated("np", "non-interactive is now the default; use -i/--interactive for interactive mode")
 
 	// Category shortcuts
-	var files, music, news, social, videos bool
+	var files, music, news, social, videos, images bool
+	rootCmd.Flags().BoolVarP(&images, "images", "I", false, "search images (SearXNG or OpenSERP); -L emits image asset URLs")
 	rootCmd.Flags().BoolVarP(&files, "files", "F", false, "show results from files section")
 	rootCmd.Flags().BoolVarP(&music, "music", "M", false, "show results from music section")
 	rootCmd.Flags().BoolVarP(&news, "news", "N", false, "show results from news section")
 	rootCmd.Flags().BoolVarP(&social, "social", "S", false, "show results from social media section")
 	rootCmd.Flags().BoolVarP(&videos, "videos", "V", false, "show results from videos section")
+	for _, flag := range []string{"categories", "files", "music", "news", "social", "videos"} {
+		rootCmd.MarkFlagsMutuallyExclusive("images", flag)
+	}
 
 	// History subcommand
 	historyCmd := &cobra.Command{
@@ -225,6 +229,9 @@ func runSearch(cmd *cobra.Command, args []string) {
 	}
 
 	// Handle category shortcuts
+	if images, _ := cmd.Flags().GetBool("images"); images {
+		searchOpts.Categories = []string{"images"}
+	}
 	if files, _ := cmd.Flags().GetBool("files"); files {
 		searchOpts.Categories = []string{"files"}
 	}
@@ -249,6 +256,11 @@ func runSearch(cmd *cobra.Command, args []string) {
 	// Handle top flag - show only first result
 	if searchOpts.Top {
 		config.ResultCount = 1
+	}
+
+	if imageErr := validateImageOptions(searchOpts); imageErr != nil {
+		fmt.Fprintf(os.Stderr, "Error: %v\n", imageErr)
+		os.Exit(1)
 	}
 
 	// Batch mode needs a validated engine check up front too, but a batch

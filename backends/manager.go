@@ -60,7 +60,7 @@ func (m *Manager) Search(opts SearchOptions) ([]SearchResult, string, error) {
 	}
 
 	// Try primary backend first
-	results, err := m.primary.Search(opts)
+	results, err := searchBackend(m.primary, opts)
 	if err == nil && (len(results) > 0 || opts.PageNo > 1) {
 		return results, m.primary.Name(), nil
 	}
@@ -84,7 +84,7 @@ func (m *Manager) Search(opts SearchOptions) ([]SearchResult, string, error) {
 			continue
 		}
 
-		results, fbErr := fb.Search(opts)
+		results, fbErr := searchBackend(fb, opts)
 		if fbErr == nil && len(results) > 0 {
 			return results, fb.Name(), nil
 		}
@@ -116,7 +116,7 @@ func (m *Manager) SearchExplicit(name string, opts SearchOptions) ([]SearchResul
 	if !backend.IsAvailable() {
 		return nil, fmt.Errorf("backend %s is not configured (missing API key?)", name)
 	}
-	return backend.Search(opts)
+	return searchBackend(backend, opts)
 }
 
 // GetBackend returns a backend by name
