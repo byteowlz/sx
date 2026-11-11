@@ -7,7 +7,13 @@ JSON output.
 ## Layout
 
 - `main.go`: thin executable entrypoint; retains `main.version` for ldflags.
-- `internal/cli/`: command handlers, configuration, rendering, setup and tests.
+- `internal/cli/command.go`: Cobra registration; `search_command.go` executes searches.
+- `internal/cli/render.go` / `output.go`: shared result rendering and serialization;
+  `batch_output.go` adds the batch envelope/listing. No stdout or global color swapping.
+- `internal/cli/extract.go`: fetching HTML and extracting Markdown.
+- `internal/cli/setup*.go`: setup orchestration, installer, probes and config writes.
+- Other `internal/cli/` files own options, batch execution, configuration and history.
+  Tests sit beside their implementation and exercise production output, not copied renderers.
 - `backends/`: existing public search backend package; keep its import path stable.
 - `examples/`: configuration example and schema.
 
@@ -16,14 +22,17 @@ JSON output.
 Use `just`:
 
 - `just check` - go vet
-- `just test` - go test ./... (run with `-race` for concurrency changes)
+- `just test` / `just test-race` - fixture tests and concurrency checks
+- `just verify` - formatting, vet, both test modes and build
 - `just fmt-check` - gofmt gate; must pass before commit
 - `just build` / `just install`
 - `just update-schema` - copy examples/config.schema.json to the byteowlz/schemas repo, commit there separately
 
-Releases go through the shared byt pipeline (ADR-0021): push a `vX.Y.Z` tag,
-`byt.release.toml` drives Homebrew + AUR. `just release*` (goreleaser) is
-legacy. Go binaries report `version dev`; byt has no ldflags injection yet.
+Releases go through the shared byt pipeline (ADR-0021), configured by
+`byt.release.toml`; GoReleaser is not used. `just release-dry TAG` previews;
+`just release TAG` publishes and needs explicit authorization. Root
+`main.version` remains injectable via ldflags; `just build-release VERSION`
+stamps local builds. Schema copy helpers never commit or push a sibling repo.
 
 ## Conventions agents must keep
 

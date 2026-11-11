@@ -46,7 +46,7 @@ description = "SearXNG, keyless Brave Search and Bing, OpenSERP, Exa, Jina, and 
 
 [[features]]
 title = "Batch Mode Parallel Queries"
-description = "Run many queries concurrently in one invocation from a file, JSON or stdin, with deterministic input-order output (measured 10 queries in 2.87s vs 9.70s serial)"
+description = "Run many queries concurrently from a file, JSON or stdin, with bounded concurrency and deterministic input-order output"
 
 [[features]]
 title = "Built-in Content Extraction"

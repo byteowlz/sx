@@ -26,7 +26,7 @@ This is a Go port of the original Python [searxngr](https://github.com/scross01/
 - **Safe search filtering** (none, moderate, strict)
 - **Time-range filtering** (day, week, month, year)
 - **JSON output** for scripting
-- **Batch mode** - many queries in one invocation, run concurrently (measured: 10 queries 2.87s parallel vs 9.70s serial), results emitted in input order
+- **Batch mode** - bounded parallel queries with results emitted in input order
 - **Built-in content extraction** - fetch and convert results to clean markdown
 - **Anti-bot detection** - rotating user agents, realistic headers, random delays
 - **Query history** - searchable history with `sx history`
@@ -42,7 +42,7 @@ go install github.com/byteowlz/sx@latest
 Or build from source:
 
 ```shell
-git clone https://github.com/your-repo/sx.git
+git clone https://github.com/byteowlz/sx.git
 cd sx
 go build -o sx .
 ```
@@ -257,7 +257,7 @@ JSON output for a batch is one envelope:
 {"queries":[{"query":"...","engine":"searxng","results":[...]}, ...]}
 ```
 
-`--output-file` writes that whole envelope. A failing query carries
+`--output` writes that whole envelope. A failing query carries
 `stage:"failed"` and its backend error in `error`, while an empty-but-successful
 query carries no error-only `results:[]`, so a consumer can tell backend
 refusal from a genuinely result-less query. Duplicate queries within one batch
@@ -381,6 +381,26 @@ search:
     - html
     - json
 ```
+
+## Development
+
+```shell
+just verify                     # formatting, vet, tests, race tests, build
+just test-images                # offline image-search contracts
+just build-release vX.Y.Z        # local build with a version string
+```
+
+- `main.go`: executable entrypoint; `go install github.com/byteowlz/sx@latest` stays valid.
+- `internal/cli/`: commands, search execution, rendering/output, extraction,
+  configuration/history, and optional-backend setup. Tests live beside their implementation.
+- `backends/`: public backend adapters and fallback routing.
+- `examples/`: config example and JSON schema.
+
+Releases use `byt.release.toml` and the shared tag-triggered workflow.
+`just release-dry vX.Y.Z` previews it; `just release vX.Y.Z` publishes and
+requires explicit authorization. `just update-schema` (also available through
+`scripts/copy_config_schema.sh`) only copies the schema; it never commits or
+pushes another repository.
 
 ## Dependencies
 

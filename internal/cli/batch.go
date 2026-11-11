@@ -15,7 +15,7 @@ package cli
 //     parallel subagents create;
 //   - one failing query never cancels the batch: each entry carries its own
 //     error and stage, and stdout stays exit 0 when at least one succeeded;
-//   - --output-file writes the whole envelope, so a file consumer sees every
+//   - --output writes the whole envelope, so a file consumer sees every
 //     query rather than only the last one.
 //
 // Batch mode adds orchestration only. Per-query execution reuses

@@ -7,7 +7,7 @@ import (
 	"strings"
 )
 
-// renderBatch writes the batch to stdout or --output-file. JSON emits the full
+// renderBatch writes the batch to stdout or --output. JSON emits the full
 // envelope; links-mode emits every URL in input order; the human listing
 // prints each query's heading and ranked results with single-mode formatting.
 func renderBatch(entries []BatchEntry) error {

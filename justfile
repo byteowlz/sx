@@ -15,8 +15,8 @@ build:
     go build -o sx .
 
 # Build release binary (stripped, optimized)
-build-release:
-    go build -ldflags="-s -w" -o sx .
+build-release version="dev":
+    go build -ldflags="-s -w -X main.version={{version}}" -o sx .
 
 # Fast compile check
 check:
@@ -43,7 +43,7 @@ test-v:
 # Run tests with coverage
 test-cover:
     go test -coverprofile=coverage.out ./...
-    go tool cover -html=coverage.out -o coverage.html
+    go tool cover -html=coverage.out -o coverage.html -o coverage.html
 
 # === Lint & Format ===
 
@@ -54,6 +54,9 @@ fmt:
 # Check formatting
 fmt-check:
     @test -z "$(gofmt -l .)" || (echo "Files need formatting:" && gofmt -l . && exit 1)
+
+# Complete local verification; does not publish or install anything
+verify: fmt-check check test test-race build
 
 # Run static analysis
 lint:
@@ -97,10 +100,18 @@ run *args:
 
 # === Release ===
 
-# Build release with goreleaser (dry run)
-release-dry:
-    goreleaser release --snapshot --clean
+# Preview the shared byt release pipeline (requires an explicit tag)
+release-dry tag:
+    byt release run --dry-run --tag "{{tag}}"
 
-# Build release with goreleaser
-release:
-    goreleaser release --clean
+# Build local artifacts for one configured target, without publishing
+release-build target:
+    byt release build --target "{{target}}"
+
+# Verify release archives against their checksums
+release-verify path="dist/release":
+    byt release verify "{{path}}"
+
+# Publish through byt; use only with explicit authorization for this tag
+release tag:
+    byt release run --tag "{{tag}}"
