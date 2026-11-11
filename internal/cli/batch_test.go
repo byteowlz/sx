@@ -85,19 +85,15 @@ func withFakeBackend(t *testing.T, f *batchFakeBackend, resultCount int) {
 	}
 	backendMgr = mgr
 
-	cfg := *fallbackTestConfig()
+	cfg := *fallbackConfig()
 	cfg.ResultCount = resultCount
 	config = &cfg
 }
 
-// fallbackTestConfig is the test-facing alias for the production accessor, so
-// there is one nil-tolerant config path for both tests and renderers.
-func fallbackTestConfig() *Config { return fallbackConfig() }
-
 // fakeConfig builds a minimal config pointer for tests that exercise
 // runQueryPages without a Manager registered elsewhere.
 func fakeConfig(resultCount int) *Config {
-	cfg := *fallbackTestConfig()
+	cfg := *fallbackConfig()
 	cfg.ResultCount = resultCount
 	return &cfg
 }
@@ -490,7 +486,7 @@ func TestRenderBatch_InOrderAndModes(t *testing.T) {
 		config = prevConfig
 	})
 
-	cfg := *fallbackTestConfig()
+	cfg := *fallbackConfig()
 	cfg.ResultCount = 1
 	cfg.NoColor = true
 	config = &cfg
@@ -513,10 +509,7 @@ func TestRenderBatch_InOrderAndModes(t *testing.T) {
 	}
 
 	searchOpts = SearchOptions{}
-	text, err := renderBatchTextInto(entries)
-	if err != nil {
-		t.Fatalf("render text: %v", err)
-	}
+	text := renderBatchListing(entries)
 	if !strings.HasPrefix(text, "Query: first") {
 		t.Errorf("listing should start with the first query, got %q", text)
 	}
@@ -531,10 +524,16 @@ func TestRenderBatch_InOrderAndModes(t *testing.T) {
 
 	// links-only concatenates every query's URL in input order.
 	searchOpts = SearchOptions{LinksOnly: true}
-	links, err := renderBatchLinksInto(entries)
-	if err != nil {
-		t.Fatalf("render links: %v", err)
+	path := filepath.Join(t.TempDir(), "links.txt")
+	searchOpts.OutputFile = path
+	if err := renderBatchLinks(entries); err != nil {
+		t.Fatal(err)
 	}
+	linkData, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	links := string(linkData)
 	if links != "https://a.example\nhttps://b.example\n" {
 		t.Errorf("links = %q", links)
 	}
@@ -553,42 +552,4 @@ func TestRenderBatch_InOrderAndModes(t *testing.T) {
 	if len(back.Queries) != 2 || back.Queries[0].Query != "first" || back.Queries[1].Query != "second" {
 		t.Errorf("JSON envelope order/files: %+v", back.Queries)
 	}
-}
-
-// renderBatchTextInto and renderBatchLinksInto mirror the pure rendering done
-// inside renderBatch without touching stdout, so order assertions run on text.
-func renderBatchTextInto(entries []BatchEntry) (string, error) {
-	var out strings.Builder
-	for _, e := range entries {
-		out.WriteString("Query: ")
-		out.WriteString(e.Query)
-		out.WriteString("\n\n")
-		if len(e.Results) == 0 {
-			if e.Error != "" {
-				out.WriteString("     Search error: " + e.Error + "\n\n")
-			} else {
-				out.WriteString("     No results found.\n\n")
-			}
-			continue
-		}
-		count := config.ResultCount
-		if count <= 0 || count > len(e.Results) {
-			count = len(e.Results)
-		}
-		out.WriteString(renderedResults(e.Results[:count], config.NoColor, e.Engine))
-	}
-	return out.String(), nil
-}
-
-func renderBatchLinksInto(entries []BatchEntry) (string, error) {
-	var out strings.Builder
-	for _, e := range entries {
-		for _, r := range e.Results {
-			if r.URL != "" {
-				out.WriteString(r.URL)
-				out.WriteByte('\n')
-			}
-		}
-	}
-	return out.String(), nil
 }

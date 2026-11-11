@@ -3,6 +3,7 @@ package cli
 import (
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -27,20 +28,11 @@ func withTempState(t *testing.T) string {
 	dir := t.TempDir()
 	os.Setenv("XDG_STATE_HOME", dir)
 
-	cfg := *fallbackTestConfig()
+	cfg := *fallbackConfig()
 	cfg.HistoryEnabled = true
 	cfg.MaxHistory = 100
 	config = &cfg
 	return dir
-}
-
-func historyPathAfter(t *testing.T, dir string) string {
-	t.Helper()
-	hist := filepath.Join(dir, appName, "history")
-	if _, err := os.Stat(hist); err != nil {
-		t.Fatalf("history file missing at %s: %v", hist, err)
-	}
-	return hist
 }
 
 func readLinesAt(t *testing.T, path string) []string {
@@ -104,7 +96,7 @@ func TestHistory_TrimRaceKeepsNewestAndNewEntries(t *testing.T) {
 
 	var seeded strings.Builder
 	for i := 1; i <= 100; i++ {
-		seeded.WriteString("2026-01-01T00:00:00Z\tseed " + itoa(i) + "\n")
+		seeded.WriteString("2026-01-01T00:00:00Z\tseed " + strconv.Itoa(i) + "\n")
 	}
 	if err := os.WriteFile(hist, []byte(seeded.String()), 0o644); err != nil {
 		t.Fatal(err)
@@ -115,7 +107,7 @@ func TestHistory_TrimRaceKeepsNewestAndNewEntries(t *testing.T) {
 		wg.Add(1)
 		go func(n int) {
 			defer wg.Done()
-			if err := appendHistory("new " + itoa(n)); err != nil {
+			if err := appendHistory("new " + strconv.Itoa(n)); err != nil {
 				t.Errorf("appendHistory: %v", err)
 			}
 		}(i)
@@ -129,7 +121,7 @@ func TestHistory_TrimRaceKeepsNewestAndNewEntries(t *testing.T) {
 	// Ten appends into a cap of 100 evict exactly the ten oldest seeds (1-10).
 	for i := 1; i <= 10; i++ {
 		for _, line := range lines {
-			if strings.HasSuffix(line, "seed "+itoa(i)) {
+			if strings.HasSuffix(line, "seed "+strconv.Itoa(i)) {
 				t.Errorf("seed %d should have been evicted", i)
 			}
 		}
@@ -137,7 +129,7 @@ func TestHistory_TrimRaceKeepsNewestAndNewEntries(t *testing.T) {
 	for i := 1; i <= 10; i++ {
 		count := 0
 		for _, line := range lines {
-			if strings.HasSuffix(line, "new "+itoa(i)) {
+			if strings.HasSuffix(line, "new "+strconv.Itoa(i)) {
 				count++
 			}
 		}
@@ -217,7 +209,7 @@ func TestHistory_TrimAtomicRename(t *testing.T) {
 
 	// Five appends with cap 3: the three newest survive, no tmp file remains.
 	for i := 1; i <= 5; i++ {
-		if err := appendHistory("n" + itoa(i)); err != nil {
+		if err := appendHistory("n" + strconv.Itoa(i)); err != nil {
 			t.Fatalf("appendHistory: %v", err)
 		}
 	}
@@ -240,17 +232,4 @@ func TestHistory_TrimAtomicRename(t *testing.T) {
 	if _, err := os.Stat(hist + ".tmp"); err == nil {
 		t.Error("trim left a .tmp file behind")
 	}
-}
-
-// itoa avoids fmt in assertions that inspect exact suffixes.
-func itoa(n int) string {
-	if n == 0 {
-		return "0"
-	}
-	var digits []byte
-	for n > 0 {
-		digits = append([]byte{byte('0' + n%10)}, digits...)
-		n /= 10
-	}
-	return string(digits)
 }

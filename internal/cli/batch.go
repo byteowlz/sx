@@ -57,8 +57,7 @@ type BatchEntry struct {
 	Error   string                  `json:"error,omitempty"`
 }
 
-// BatchEnvelope is the JSON shape of a batch run; Queries preserves input
-// order, which is also output order.
+// BatchEnvelope preserves input order in the batch JSON output.
 type BatchEnvelope struct {
 	Queries []BatchEntry `json:"queries"`
 }
@@ -66,9 +65,9 @@ type BatchEnvelope struct {
 // batchJob carries one unique query into the worker pool. Duplicate queries
 // share a job so the backend is hit once per unique query.
 type batchJob struct {
-	queries []string
-	done    chan struct{}
-	entry   BatchEntry
+	query string
+	done  chan struct{}
+	entry BatchEntry
 }
 
 // discoverQueries resolves the invocation's queries and whether the run is a

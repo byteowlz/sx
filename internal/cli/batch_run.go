@@ -1,10 +1,9 @@
 package cli
 
-// batch_run.go: the worker pool, per-query execution and batch output.
+// Cross-query worker pool and per-query execution; presentation lives in batch_output.go.
 // Orchestration only; per-query search reuses runQueryPages from search.go.
 
 import (
-	"errors"
 	"fmt"
 	"os"
 	"strings"
@@ -20,9 +19,7 @@ const failedStage = "failed"
 // paged interactively; incompatible output modes are rejected before here.
 // A wholly failed batch exits 1 so an agent sees failure from the process
 // status alone; any success keeps 0.
-func runBatch(queries []string) { batchExecute(queries) }
-
-func batchExecute(queries []string) {
+func runBatch(queries []string) {
 	parallel := config.BatchParallelism
 	if parallel <= 0 {
 		parallel = defaultBatchParallelism
@@ -48,11 +45,10 @@ func batchRun(queries []string, parallel int, mgr *backends.Manager, explicitEng
 	for i, q := range queries {
 		key := strings.ToLower(strings.Join(strings.Fields(q), " "))
 		if job, ok := byKey[key]; ok {
-			job.queries = append(job.queries, q)
 			owner[i] = job
 			continue
 		}
-		job := &batchJob{queries: []string{q}, done: make(chan struct{})}
+		job := &batchJob{query: q, done: make(chan struct{})}
 		byKey[key] = job
 		jobs = append(jobs, job)
 		owner[i] = job
@@ -65,7 +61,7 @@ func batchRun(queries []string, parallel int, mgr *backends.Manager, explicitEng
 		go func() {
 			defer wg.Done()
 			for job := range work {
-				job.entry = executeBatchEntry(job.queries[0], mgr, explicitEngine)
+				job.entry = executeBatchEntry(job.query, mgr, explicitEngine)
 				close(job.done)
 			}
 		}()
@@ -121,90 +117,4 @@ func executeBatchEntry(query string, mgr *backends.Manager, explicitEngine strin
 		entry.Stage = failedStage
 	}
 	return entry
-}
-
-// renderBatch writes the batch to stdout or --output-file. JSON emits the full
-// envelope; links-mode emits every URL in input order; the human listing
-// prints each query's heading and ranked results with single-mode formatting.
-func renderBatch(entries []BatchEntry) error {
-	failed := 0
-	for _, e := range entries {
-		if e.Error != "" {
-			failed++
-		}
-	}
-	if failed == len(entries) {
-		fmt.Fprintf(os.Stderr, "All %d queries failed:\n", failed)
-		for _, e := range entries {
-			fmt.Fprintf(os.Stderr, "  %s: %s\n", e.Query, e.Error)
-		}
-		return errors.New("all queries failed")
-	}
-
-	if searchOpts.JSON {
-		return renderBatchJSON(entries)
-	}
-	if searchOpts.LinksOnly {
-		return renderBatchLinks(entries)
-	}
-	return renderBatchText(entries)
-}
-
-func renderBatchJSON(entries []BatchEntry) error {
-	if searchOpts.OutputFile != "" {
-		return writeJSONFile(searchOpts.OutputFile, BatchEnvelope{Queries: entries})
-	}
-	return printJSON(BatchEnvelope{Queries: entries})
-}
-
-// renderBatchLinks emits one URL per line across every query, in input order,
-// mirroring single-mode --links-only.
-func renderBatchLinks(entries []BatchEntry) error {
-	var out strings.Builder
-	for _, e := range entries {
-		for _, r := range e.Results {
-			if link := resultLink(r); link != "" {
-				out.WriteString(link)
-				out.WriteByte('\n')
-			}
-		}
-	}
-	if searchOpts.OutputFile != "" {
-		return writeTextFile(searchOpts.OutputFile, out.String())
-	}
-	fmt.Print(out.String())
-	return nil
-}
-
-// renderBatchText writes each query's heading and ranked results. Failures
-// print their backend error under the heading, keeping both the empty-result
-// case and the degraded-backend case legible.
-func renderBatchText(entries []BatchEntry) error {
-	var out strings.Builder
-	for _, e := range entries {
-		out.WriteString("Query: ")
-		out.WriteString(e.Query)
-		out.WriteString("\n\n")
-		if len(e.Results) == 0 {
-			if e.Error != "" {
-				out.WriteString("     Search error: " + e.Error + "\n\n")
-			} else {
-				out.WriteString("     No results found.\n\n")
-			}
-			continue
-		}
-		// Renderers must not assume a loaded config: nil-tolerant access keeps a
-		// batch renderable in tests and in any embedding that skips config load.
-		count := fallbackConfig().ResultCount
-		if count <= 0 || count > len(e.Results) {
-			count = len(e.Results)
-		}
-		rendered := renderedResults(e.Results[:count], fallbackConfig().NoColor, e.Engine)
-		out.WriteString(rendered)
-	}
-	if searchOpts.OutputFile != "" {
-		return writeTextFile(searchOpts.OutputFile, out.String())
-	}
-	fmt.Print(out.String())
-	return nil
 }

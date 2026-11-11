@@ -12,6 +12,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -49,7 +50,7 @@ func fakeGitHub(t *testing.T, tag, version string, digestBad bool) *httptest.Ser
 	if digestBad {
 		digest = strings.Repeat("0", 64)
 	}
-	assetName := fmt.Sprintf("%s-%s-%s-%s.tgz", openserpBinName, goosKey(), goarchKey(), strings.TrimPrefix(tag, "v"))
+	assetName := fmt.Sprintf("%s-%s-%s-%s.tgz", openserpBinName, runtime.GOOS, runtime.GOARCH, strings.TrimPrefix(tag, "v"))
 
 	mux := http.NewServeMux()
 	mux.HandleFunc("/repos/karust/openserp/releases/latest", func(w http.ResponseWriter, r *http.Request) {

@@ -1,55 +1,13 @@
 package cli
 
 import (
-	"context"
 	"encoding/json"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
-	"os"
-	"os/exec"
-	"path/filepath"
 	"strings"
 	"testing"
-	"time"
 )
-
-// Subprocesses exercise the real main/Cobra path with isolated config/state,
-// including exits and stdout framing, without shelling out to live services.
-func TestImageCLIHelper(t *testing.T) {
-	if os.Getenv("SX_IMAGE_CLI_HELPER") != "1" {
-		return
-	}
-	var args []string
-	if err := json.Unmarshal([]byte(os.Getenv("SX_IMAGE_CLI_ARGS")), &args); err != nil {
-		t.Fatal(err)
-	}
-	os.Args = append([]string{"sx"}, args...)
-	Run("dev")
-}
-
-func runImageCLI(t *testing.T, args ...string) (string, string, error) {
-	t.Helper()
-	dir := t.TempDir()
-	cfg := filepath.Join(dir, "sx")
-	if err := os.MkdirAll(cfg, 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(cfg, "config.toml"), []byte("history_enabled = false\nfallback_engines = []\n"), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	encoded, _ := json.Marshal(args)
-	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
-	defer cancel()
-	cmd := exec.CommandContext(ctx, os.Args[0], "-test.run=^TestImageCLIHelper$")
-	cmd.Env = append(os.Environ(), "SX_IMAGE_CLI_HELPER=1", "SX_IMAGE_CLI_ARGS="+string(encoded), "XDG_CONFIG_HOME="+dir, "XDG_STATE_HOME="+dir)
-	var stdout, stderr strings.Builder
-	cmd.Stdout, cmd.Stderr = &stdout, &stderr
-	err := cmd.Run()
-	// The Go test subprocess prints PASS after main returns. Strip only that
-	// harness trailer; production main itself writes the payload before it.
-	return strings.TrimSuffix(stdout.String(), "PASS\n"), stderr.String(), err
-}
 
 func TestImageCLIOutputsAndBatch(t *testing.T) {
 	fixture := `{"results":[{"title":"Fixture image","url":"https://example.com/page","img_src":"https://img.example.com/full.jpg","thumbnail_src":"https://img.example.com/thumb.jpg","width":1200,"height":800}]}`
@@ -70,7 +28,7 @@ func TestImageCLIOutputsAndBatch(t *testing.T) {
 			if clean {
 				args = append(args, "--clean")
 			}
-			stdout, stderr, err := runImageCLI(t, args...)
+			stdout, stderr, err := runCLI(t, args...)
 			if err != nil {
 				t.Fatalf("CLI error %v: %s", err, stderr)
 			}
@@ -105,7 +63,7 @@ func TestImageCLIOutputsAndBatch(t *testing.T) {
 			args = append(args, "--batch", "mountains")
 			want += want
 		}
-		stdout, stderr, err := runImageCLI(t, args...)
+		stdout, stderr, err := runCLI(t, args...)
 		if err != nil || stdout != want {
 			t.Fatalf("image links must be originals (batch=%v): %q, %s, %v", batch, stdout, stderr, err)
 		}
@@ -120,7 +78,7 @@ func TestImageCLIRejectsUnsupportedModes(t *testing.T) {
 		{"--categories", "images,general", "landscape"},
 		{"--images", "--engine", "openserp", "--openserp-url", "http://127.0.0.1:9", "--safe-search", "strict", "landscape"},
 	} {
-		stdout, stderr, err := runImageCLI(t, args...)
+		stdout, stderr, err := runCLI(t, args...)
 		if err == nil || strings.TrimSpace(stdout) != "" || stderr == "" {
 			t.Fatalf("unsupported mode must fail without fake results: %v: stdout=%q stderr=%q error=%v", args, stdout, stderr, err)
 		}

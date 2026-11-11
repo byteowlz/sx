@@ -93,14 +93,7 @@ const (
 	defaultDefaultOutput   = ""
 	defaultHistoryEnabled  = true
 	defaultMaxHistory      = 100
-	defaultBatchParallel   = 4
 )
-
-var defaultURLHandlers = map[string]string{
-	"darwin":  "open",
-	"linux":   "xdg-open",
-	"windows": "explorer",
-}
 
 func getConfigDir() string {
 	return appDir(baseConfig)
@@ -132,7 +125,7 @@ func getDefaultConfig() *Config {
 		DefaultOutput:    defaultDefaultOutput,
 		HistoryEnabled:   defaultHistoryEnabled,
 		MaxHistory:       defaultMaxHistory,
-		BatchParallelism: defaultBatchParallel,
+		BatchParallelism: defaultBatchParallelism,
 		OpenserpEngines:  []string{"google"},
 		Engine:           "searxng",
 		// Keyless engines: searches keep working with zero configuration.

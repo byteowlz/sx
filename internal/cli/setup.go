@@ -22,36 +22,14 @@ package cli
 //     config writer (see AGENTS.md).
 
 import (
-	"archive/tar"
-	"bytes"
-	"compress/gzip"
-	"crypto/sha256"
-	"encoding/hex"
 	"encoding/json"
-	"errors"
 	"fmt"
-	"io"
 	"net/http"
 	"os"
-	"os/exec"
-	"path/filepath"
-	"runtime"
 	"strings"
-	"time"
 
 	"github.com/spf13/cobra"
 )
-
-const (
-	openserpRepo    = "karust/openserp"
-	openserpBinName = "openserp"
-	defaultBinDir   = ".local/bin"
-	setupHTTPTimeot = 60 * time.Second
-)
-
-// githubAPIBase is a var so tests can point the installer at a fake API and
-// exercise the real download/verify/extract path end to end.
-var githubAPIBase = "https://api.github.com"
 
 // setupReport is the --json shape an agent parses. Every field is populated,
 // empty slices over null, so consumers never nil-check.
@@ -82,18 +60,6 @@ type serverStatus struct {
 	URL       string `json:"url,omitempty"`
 	Reachable bool   `json:"reachable"`
 	Version   string `json:"version,omitempty"`
-}
-
-// githubAsset is the slice of the GitHub release API sx consumes.
-type githubAsset struct {
-	Name               string `json:"name"`
-	Digest             string `json:"digest"` // "sha256:..." (empty on older uploads)
-	BrowserDownloadURL string `json:"browser_download_url"`
-}
-
-type githubRelease struct {
-	TagName string        `json:"tag_name"`
-	Assets  []githubAsset `json:"assets"`
 }
 
 var setupValidEngines = []string{"openserp"}
@@ -203,7 +169,7 @@ func setupOpenserp(opts setupOptions) setupReport {
 
 	var rel *githubRelease
 	if needInstall {
-		client := &http.Client{Timeout: setupHTTPTimeot}
+		client := &http.Client{Timeout: setupHTTPTimeout}
 		r, err := fetchRelease(client, opts.Release)
 		if err != nil {
 			report.NextSteps = append(report.NextSteps, "install failed: "+err.Error())
@@ -273,273 +239,6 @@ func setupOpenserp(opts setupOptions) setupReport {
 	return report
 }
 
-// fetchRelease resolves the release to install. Empty tag = latest.
-func fetchRelease(client *http.Client, tag string) (*githubRelease, error) {
-	url := fmt.Sprintf("%s/repos/%s/releases/latest", githubAPIBase, openserpRepo)
-	if tag != "" {
-		url = fmt.Sprintf("%s/repos/%s/releases/tags/%s", githubAPIBase, openserpRepo, tag)
-	}
-
-	req, err := http.NewRequest(http.MethodGet, url, nil)
-	if err != nil {
-		return nil, err
-	}
-	req.Header.Set("Accept", "application/vnd.github+json")
-
-	resp, err := client.Do(req)
-	if err != nil {
-		return nil, fmt.Errorf("resolving release: %w", err)
-	}
-	defer resp.Body.Close()
-	if resp.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("resolving release: HTTP %d", resp.StatusCode)
-	}
-
-	var rel githubRelease
-	if err := json.NewDecoder(resp.Body).Decode(&rel); err != nil {
-		return nil, fmt.Errorf("decoding release: %w", err)
-	}
-	if rel.TagName == "" {
-		return nil, errors.New("release has no tag")
-	}
-	return &rel, nil
-}
-
-// installOpenserp downloads the platform tarball, verifies its sha256 against
-// the digest GitHub reports, extracts the binary and installs it.
-func installOpenserp(client *http.Client, rel *githubRelease, binDir string) (path string, version string, err error) {
-	assetName := fmt.Sprintf("%s-%s-%s-%s.tgz", openserpBinName, goosKey(), goarchKey(), strings.TrimPrefix(rel.TagName, "v"))
-
-	var asset *githubAsset
-	for i := range rel.Assets {
-		if rel.Assets[i].Name == assetName {
-			asset = &rel.Assets[i]
-			break
-		}
-	}
-	if asset == nil {
-		return "", "", fmt.Errorf("no release asset %q (available: %d assets)", assetName, len(rel.Assets))
-	}
-
-	req, err := http.NewRequest(http.MethodGet, asset.BrowserDownloadURL, nil)
-	if err != nil {
-		return "", "", err
-	}
-	resp, err := client.Do(req)
-	if err != nil {
-		return "", "", fmt.Errorf("downloading %s: %w", asset.Name, err)
-	}
-	defer resp.Body.Close()
-	if resp.StatusCode != http.StatusOK {
-		return "", "", fmt.Errorf("downloading %s: HTTP %d", asset.Name, resp.StatusCode)
-	}
-
-	var buf bytes.Buffer
-	hasher := sha256.New()
-	if _, err := io.Copy(io.MultiWriter(&buf, hasher), resp.Body); err != nil {
-		return "", "", fmt.Errorf("reading %s: %w", asset.Name, err)
-	}
-
-	// Verify against GitHub's digest when present. This proves the download
-	// matches the published artifact (transport integrity); it is not a
-	// supply-chain signature.
-	if asset.Digest != "" {
-		want := strings.TrimPrefix(asset.Digest, "sha256:")
-		got := hex.EncodeToString(hasher.Sum(nil))
-		if got != want {
-			return "", "", fmt.Errorf("sha256 mismatch for %s: got %s want %s", asset.Name, got, want)
-		}
-	}
-
-	bin, err := extractBinaryFromTGZ(buf.Bytes(), openserpBinName)
-	if err != nil {
-		return "", "", err
-	}
-
-	if binDir == "" {
-		home, herr := os.UserHomeDir()
-		if herr != nil {
-			return "", "", fmt.Errorf("resolving home: %w", herr)
-		}
-		binDir = filepath.Join(home, defaultBinDir)
-	}
-	if mkErr := os.MkdirAll(binDir, 0o755); mkErr != nil {
-		return "", "", mkErr
-	}
-
-	dst := filepath.Join(binDir, openserpBinName)
-	if writeErr := os.WriteFile(dst, bin, 0o755); writeErr != nil {
-		return "", "", writeErr
-	}
-
-	if !isOnPATH(binDir) {
-		fmt.Fprintf(os.Stderr, "Note: %s is not on PATH; add it to use the openserp command directly.\n", binDir)
-	}
-
-	version = binaryVersion(dst)
-	return dst, version, nil
-}
-
-// extractBinaryFromTGZ pulls the openserp binary out of a gzipped tarball,
-// wherever in the tree it sits.
-func extractBinaryFromTGZ(data []byte, binName string) ([]byte, error) {
-	gz, err := gzip.NewReader(bytes.NewReader(data))
-	if err != nil {
-		return nil, fmt.Errorf("tarball: %w", err)
-	}
-	defer gz.Close()
-
-	tr := tar.NewReader(gz)
-	for {
-		hdr, err := tr.Next()
-		if err == io.EOF {
-			break
-		}
-		if err != nil {
-			return nil, fmt.Errorf("tarball: %w", err)
-		}
-		if filepath.Base(hdr.Name) != binName || hdr.Typeflag != tar.TypeReg {
-			continue
-		}
-		out, err := io.ReadAll(tr)
-		if err != nil {
-			return nil, fmt.Errorf("reading %s: %w", hdr.Name, err)
-		}
-		return out, nil
-	}
-	return nil, fmt.Errorf("no %s binary inside tarball", binName)
-}
-
-// findInstalledOpenserp looks for the binary in the override dir, then PATH.
-func findInstalledOpenserp(binDir string) string {
-	if binDir != "" {
-		p := filepath.Join(binDir, openserpBinName)
-		if isExec(p) {
-			return p
-		}
-	}
-	for _, dir := range filepath.SplitList(os.Getenv("PATH")) {
-		p := filepath.Join(dir, openserpBinName)
-		if isExec(p) {
-			return p
-		}
-	}
-	return ""
-}
-
-func unusedPlaceholder() {}
-
-func isExec(path string) bool {
-	fi, err := os.Stat(path)
-	return err == nil && !fi.IsDir() && fi.Mode()&0o111 != 0
-}
-
-func isOnPATH(dir string) bool {
-	for _, d := range filepath.SplitList(os.Getenv("PATH")) {
-		if d == dir {
-			return true
-		}
-	}
-	return false
-}
-
-// binaryVersion shells out to the binary; best-effort, "" when unavailable.
-func binaryVersion(path string) string {
-	out, err := execOutput(path, "--version")
-	if err != nil {
-		return ""
-	}
-	return strings.TrimSpace(out)
-}
-
-// findBrowser locates a usable Chrome/Chromium the way OpenSERP's auto-detect
-// does: PATH first, then the macOS app bundle.
-func findBrowser() (string, bool) {
-	candidates := []string{"google-chrome", "chromium", "chromium-browser", "chrome"}
-	for _, c := range candidates {
-		if p, err := execLookPath(c); err == nil {
-			return p, true
-		}
-	}
-	if runtime.GOOS == "darwin" {
-		app := "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
-		if isExec(app) {
-			return app, true
-		}
-	}
-	return "", false
-}
-
-// probeOpenserp checks the instance's /health and best-effort version.
-func probeOpenserp(baseURL string) (reachable bool, version string, err error) {
-	client := &http.Client{Timeout: 5 * time.Second}
-	resp, err := client.Get(strings.TrimRight(baseURL, "/") + "/health")
-	if err != nil {
-		return false, "", err
-	}
-	defer resp.Body.Close()
-	if resp.StatusCode != http.StatusOK {
-		return false, "", fmt.Errorf("health: HTTP %d", resp.StatusCode)
-	}
-	return true, "", nil
-}
-
-// configHasOpenserpURL reports whether the user's config already carries an
-// openserp_url.
-func configHasOpenserpURL() bool {
-	return strings.TrimSpace(config.OpenserpURL) != ""
-}
-
-// writeOpenserpConfig fills openserp_url when unset. Returns a note for the
-// report (empty = nothing to do / success).
-func writeOpenserpConfig(serverURL string) string {
-	if configHasOpenserpURL() {
-		return ""
-	}
-	configDir := getConfigDir()
-	configFile := filepath.Join(configDir, "config.toml")
-
-	existing, err := os.ReadFile(configFile)
-	if err != nil && !os.IsNotExist(err) {
-		return "could not write config: " + err.Error()
-	}
-	if err == nil && strings.Contains(string(existing), "openserp_url") {
-		// Key present in the file (maybe commented); do not duplicate it.
-		return "config already mentions openserp_url; edit " + configFile + " manually if needed"
-	}
-
-	line := "openserp_url = \"" + serverURL + "\"\n"
-	if os.IsNotExist(err) {
-		if err := os.MkdirAll(configDir, 0o755); err != nil {
-			return "could not write config: " + err.Error()
-		}
-		if err := os.WriteFile(configFile, []byte("# sx configuration file\n\n"+line), 0o644); err != nil {
-			return "could not write config: " + err.Error()
-		}
-		config.OpenserpURL = serverURL
-		return "wrote " + configFile + " with " + strings.TrimSpace(line)
-	}
-
-	// Top-level keys must precede the first [table] header; appending to the
-	// end would silently land inside the last section (engines_tavily) and
-	// parse as engines_tavily.openserp_url. Insert before the first table.
-	lines := strings.Split(string(existing), "\n")
-	insertAt := len(lines)
-	for i, l := range lines {
-		if strings.HasPrefix(l, "[") {
-			insertAt = i
-			break
-		}
-	}
-	block := []string{"", "# Added by: sx setup openserp --write-config", strings.TrimRight(line, "\n")}
-	out := append(append(append([]string{}, lines[:insertAt]...), block...), lines[insertAt:]...)
-	if err := os.WriteFile(configFile, []byte(strings.Join(out, "\n")+"\n"), 0o644); err != nil {
-		return "could not write config: " + err.Error()
-	}
-	config.OpenserpURL = serverURL
-	return "added " + strings.TrimSpace(line) + " to " + configFile
-}
-
 func printSetupReport(r setupReport) {
 	fmt.Printf("engine:   %s\n", r.Engine)
 
@@ -577,22 +276,3 @@ func printSetupReport(r setupReport) {
 		fmt.Println("\nnot ready yet.")
 	}
 }
-
-// execOutput runs a command and returns trimmed stdout.
-func execOutput(name string, args ...string) (string, error) {
-	cmd := exec.Command(name, args...)
-	out, err := cmd.Output()
-	if err != nil {
-		return "", err
-	}
-	return string(out), nil
-}
-
-// execLookPath wraps exec.LookPath for the browser probe.
-func execLookPath(name string) (string, error) {
-	return exec.LookPath(name)
-}
-
-// Platform keys matching OpenSERP's release asset naming.
-func goosKey() string   { return runtime.GOOS }
-func goarchKey() string { return runtime.GOARCH }
