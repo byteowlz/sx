@@ -184,7 +184,12 @@
     },
     "openserp_url": {
       "type": "string",
-      "description": "OpenSERP instance URL (opt-in backend for --engine openserp)"
+      "description": "Existing OpenSERP instance URL; ignored in on-demand mode"
+    },
+    "openserp_on_demand": {
+      "type": "boolean",
+      "default": false,
+      "description": "Start a private local OpenSERP instance only if a search selects this backend (Unix)"
     },
     "openserp_engines": {
       "type": "array",

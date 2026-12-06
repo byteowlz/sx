@@ -12,6 +12,9 @@ JSON output.
   `batch_output.go` adds the batch envelope/listing. No stdout or global color swapping.
 - `internal/cli/extract.go`: fetching HTML and extracting Markdown.
 - `internal/cli/setup*.go`: setup orchestration, installer, probes and config writes.
+- `internal/cli/openserp_managed.go`: optional per-invocation process lifecycle.
+  Start only when selected, use a loopback ephemeral port reported by the child,
+  and never start or stop an external service.
 - Other `internal/cli/` files own options, batch execution, configuration and history.
   Tests sit beside their implementation and exercise production output, not copied renderers.
 - `backends/`: existing public search backend package; keep its import path stable.

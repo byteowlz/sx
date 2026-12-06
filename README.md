@@ -18,7 +18,7 @@ This is a Go port of the original Python [searxngr](https://github.com/scross01/
 - **Multiple search backends** - SearXNG, Exa, Jina, Brave Search, Tavily with automatic fallback
 - **Keyless fallback engines** - built-in `brave-web` and `bing` scrapers keep searches working with no API keys and no SearXNG instance
 - **Multi-instance SearXNG failover** - ordered or parallel-fastest strategy
-- **OpenSERP backend** - opt-in Google results from a self-hosted OpenSERP instance when SearXNG is unavailable or blocked
+- **OpenSERP backend** - opt-in keyless fallback, with on-demand startup or an existing server
 - **Terminal-based interface** with colorized output
 - **Non-interactive by default** for scripting; `-i` for interactive mode
 - **Search engine selection** (bing, duckduckgo, google, etc. via SearXNG)
@@ -229,8 +229,30 @@ sx setup openserp --check --json
 sx setup openserp --write-config --release v0.8.15
 ```
 
-Running OpenSERP is a service decision: `~/.local/bin/openserp serve -a
-127.0.0.1 -p 7000` when needed, or a dpty recipe for always-on hosting.
+To keep SearXNG primary and start OpenSERP only as a fallback, set these
+top-level keys in `$XDG_CONFIG_HOME/sx/config.toml` (or `~/.config/sx/config.toml`):
+
+```toml
+engine = "searxng"
+fallback_engines = ["openserp", "brave-web", "bing"]
+openserp_on_demand = true
+```
+
+`sx` starts OpenSERP only if a search reaches it, for example when SearXNG
+fails or returns no first-page results. All queries in one invocation share a
+loopback server; `sx` stops it on exit or Ctrl-C. No daemon or API key is needed.
+On-demand mode requires Unix, Chrome/Chromium, and a compatible OpenSERP binary
+(tested with v0.8.15). Startup waits at most five seconds, or less if `--timeout`
+is lower. Google is the default; set `openserp_engines` to choose others.
+Results depend on upstream availability.
+
+```shell
+sx --engine openserp --openserp-on-demand --json -n 3 "Go net/http documentation"
+```
+
+For an existing service, leave `openserp_on_demand = false` and set `openserp_url`,
+or pass `--openserp-url` to override on-demand mode for one invocation. Setup
+only installs and checks dependencies; it never starts a server or enables the fallback.
 
 ### Batch Mode (Parallel Queries)
 
@@ -323,7 +345,8 @@ Flags:
       --no-verify-ssl        skip SSL verification
       --nocolor              disable colors
       --openserp-engines strings   OpenSERP engines (default google)
-      --openserp-url string       OpenSERP instance URL
+      --openserp-on-demand       Start local OpenSERP only when selected (Unix)
+      --openserp-url string       Use an existing server instead of on-demand startup
       --noua                 disable user agent
       --batch                treat args or stdin lines as one query each (parallel)
   -n, --num int              results per query (default 10; 0 = all)
@@ -350,7 +373,7 @@ Flags:
 | Backend | Auth | Free Tier | Best For |
 |---------|------|-----------|----------|
 | **SearXNG** | None (self-hosted) | Unlimited | Privacy, full control |
-| **openserp** | Self-hosted OpenSERP + Chrome | Unlimited | Google results when SearXNG is down or blocked |
+| **openserp** | OpenSERP + Chrome, no API key | Upstream-dependent | Opt-in on-demand or existing service |
 | **brave-web** | None (HTML scraper) | Best-effort | Keyless fallback, works out of the box |
 | **bing** | None (HTML scraper) | Best-effort | Keyless fallback; rejects Bing's bot-decoy result pages |
 | **Exa** | API key or MCP | Varies by plan/MCP setup | Research-focused search, MCP workflows |

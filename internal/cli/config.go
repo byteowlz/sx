@@ -37,8 +37,9 @@ type Config struct {
 	BatchParallelism int `toml:"batch_parallelism"`
 
 	// OpenSERP: self-hosted browser-rendered SERP API (opt-in infrastructure)
-	OpenserpURL     string   `toml:"openserp_url,omitempty"`
-	OpenserpEngines []string `toml:"openserp_engines,omitempty"`
+	OpenserpURL      string   `toml:"openserp_url,omitempty"`
+	OpenserpEngines  []string `toml:"openserp_engines,omitempty"`
+	OpenserpOnDemand bool     `toml:"openserp_on_demand,omitempty"`
 
 	// Multi-engine support
 	Engine          string       `toml:"engine"`

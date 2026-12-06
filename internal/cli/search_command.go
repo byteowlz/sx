@@ -9,26 +9,35 @@ import (
 	"github.com/spf13/cobra"
 )
 
-func runSearch(cmd *cobra.Command, args []string) {
+func runSearchCommand(cmd *cobra.Command, args []string) int {
+	if !config.OpenserpOnDemand || cmd.Flags().Changed("openserp-url") {
+		return runSearch(cmd, args, nil)
+	}
+	return withManagedOpenserp(config, func(managed *managedOpenserp) int {
+		return runSearch(cmd, args, managed)
+	})
+}
+
+func runSearch(cmd *cobra.Command, args []string, managed *managedOpenserp) int {
 	// Discover queries
 	queries, batchMode, err := discoverQueries(args)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "Error: %v\n", err)
-		return
+		return 0
 	}
 	if len(queries) == 0 {
 		cmd.Help()
-		return
+		return 0
 	}
 
 	// Ensure config file exists for actual searches
 	if err := ensureConfig(); err != nil {
 		fmt.Fprintf(os.Stderr, "Error creating config: %v\n", err)
-		return
+		return 0
 	}
 
 	// Initialize backend manager
-	backendMgr = initBackendManager(config)
+	backendMgr = initBackendManager(config, managed)
 
 	// Determine interactive mode:
 	// 1. Explicit -i/--interactive flag wins
@@ -80,7 +89,7 @@ func runSearch(cmd *cobra.Command, args []string) {
 
 	if imageErr := validateImageOptions(searchOpts); imageErr != nil {
 		fmt.Fprintf(os.Stderr, "Error: %v\n", imageErr)
-		os.Exit(1)
+		return 1
 	}
 
 	// Batch mode needs a validated engine check up front too, but a batch
@@ -96,7 +105,7 @@ func runSearch(cmd *cobra.Command, args []string) {
 	if engineToUse == "searxng" && !hasSearxngConfigured(config) {
 		fmt.Fprintf(os.Stderr, "Error: no SearXNG instance configured (set searxng_url or searxng_urls)\n")
 		fmt.Fprintf(os.Stderr, "Set searxng_url/searxng_urls in config.toml or use --engine brave/tavily/exa/jina\n")
-		return
+		return 0
 	}
 
 	// Validate categories
@@ -104,7 +113,7 @@ func runSearch(cmd *cobra.Command, args []string) {
 		if !validateCategory(category) {
 			fmt.Fprintf(os.Stderr, "Error: Invalid category '%s'. Supported categories are: %s\n",
 				category, strings.Join(searxngCategories, ", "))
-			return
+			return 0
 		}
 	}
 
@@ -113,7 +122,7 @@ func runSearch(cmd *cobra.Command, args []string) {
 		if !validateTimeRange(searchOpts.TimeRange) {
 			fmt.Fprintf(os.Stderr, "Error: Invalid time range '%s'. Use: %s\n",
 				searchOpts.TimeRange, strings.Join(timeRangeOptions, ", "))
-			return
+			return 0
 		}
 		searchOpts.TimeRange = expandTimeRange(searchOpts.TimeRange)
 	}
@@ -139,10 +148,9 @@ func runSearch(cmd *cobra.Command, args []string) {
 		switch {
 		case searchOpts.TextOnly || searchOpts.HTMLOnly || searchOpts.Interactive:
 			fmt.Fprintf(os.Stderr, "Error: --batch cannot be combined with --text, --html or --interactive\n")
-			return
+			return 0
 		}
-		runBatch(queries)
-		return
+		return runBatch(queries)
 	}
 
 	query := queries[0]
@@ -161,12 +169,12 @@ func runSearch(cmd *cobra.Command, args []string) {
 			// Every backend failed. Exit non-zero like an all-failed batch so
 			// scripts and agents read failure from the process status.
 			fmt.Fprintf(os.Stderr, "Search error: %v\n", err)
-			os.Exit(1)
+			return 1
 		}
 		allResults = results
 		if len(allResults) == 0 {
 			fmt.Println("No results found.")
-			return
+			return 0
 		}
 
 		// Handle special output formats
@@ -186,7 +194,7 @@ func runSearch(cmd *cobra.Command, args []string) {
 					}
 				}
 			}
-			return
+			return 0
 		}
 
 		if searchOpts.LinksOnly {
@@ -202,7 +210,7 @@ func runSearch(cmd *cobra.Command, args []string) {
 			if err := printLinksOnly(linksResults, searchOpts.OutputFile); err != nil {
 				fmt.Fprintf(os.Stderr, "Error outputting links: %v\n", err)
 			}
-			return
+			return 0
 		}
 
 		if searchOpts.HTMLOnly {
@@ -218,7 +226,7 @@ func runSearch(cmd *cobra.Command, args []string) {
 			if err := printHTMLOnly(htmlResults, searchOpts.OutputFile, config); err != nil {
 				fmt.Fprintf(os.Stderr, "Error outputting HTML: %v\n", err)
 			}
-			return
+			return 0
 		}
 
 		if searchOpts.TextOnly {
@@ -234,7 +242,7 @@ func runSearch(cmd *cobra.Command, args []string) {
 			if err := printTextOnly(textResults, searchOpts.OutputFile, config); err != nil {
 				fmt.Fprintf(os.Stderr, "Error outputting text: %v\n", err)
 			}
-			return
+			return 0
 		}
 
 		// Handle first/lucky options
@@ -242,7 +250,7 @@ func runSearch(cmd *cobra.Command, args []string) {
 			if err := openURL(allResults[0].URL); err != nil {
 				fmt.Fprintf(os.Stderr, "Error opening URL: %v\n", err)
 			}
-			return
+			return 0
 		}
 
 		if searchOpts.Lucky && len(allResults) > 0 {
@@ -250,7 +258,7 @@ func runSearch(cmd *cobra.Command, args []string) {
 			if err := openURL(randomResult.URL); err != nil {
 				fmt.Fprintf(os.Stderr, "Error opening URL: %v\n", err)
 			}
-			return
+			return 0
 		}
 
 		// Display results
@@ -269,12 +277,12 @@ func runSearch(cmd *cobra.Command, args []string) {
 
 		// Exit if not interactive
 		if !interactive {
-			return
+			return 0
 		}
 
 		// Interactive prompt
 		if !handleInteractiveSession(&query, &allResults, &startAt, &searchOpts) {
-			return
+			return 0
 		}
 	}
 }

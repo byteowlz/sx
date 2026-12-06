@@ -27,6 +27,7 @@ type OpenserpBackend struct {
 	Timeout     time.Duration
 	NoVerifySSL bool
 	client      *http.Client
+	resolveURL  func() (string, error)
 }
 
 // NewOpenserpBackend creates a new OpenSERP backend. engines defaults to
@@ -53,12 +54,26 @@ func NewOpenserpBackend(baseURL string, engines []string, timeout time.Duration,
 	}
 }
 
+// NewOnDemandOpenserpBackend resolves a managed loopback endpoint only after
+// a query reaches this backend and passes capability checks. The caller owns
+// startup synchronization and lifetime; resolveURL may be called concurrently.
+func NewOnDemandOpenserpBackend(resolveURL func() (string, error), engines []string, timeout time.Duration) *OpenserpBackend {
+	o := NewOpenserpBackend("", engines, timeout, false)
+	o.resolveURL = resolveURL
+	o.client.Transport = &http.Transport{}
+	o.client.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
+	return o
+}
+
 func (o *OpenserpBackend) Name() string { return "openserp" }
 
 // IsAvailable checks the URL is configured and parseable, mirroring the
 // SearXNG backend. Reachability is not probed: a dead instance must surface as
 // a search error (driving fallback), not as a silently missing backend.
 func (o *OpenserpBackend) IsAvailable() bool {
+	if o.resolveURL != nil {
+		return true
+	}
 	if o.BaseURL == "" {
 		return false
 	}
@@ -112,7 +127,14 @@ func (o *OpenserpBackend) Search(opts SearchOptions) ([]SearchResult, error) {
 	if err != nil {
 		return nil, err
 	}
-	u, err := url.Parse(strings.TrimRight(o.BaseURL, "/") + endpoint)
+	baseURL := o.BaseURL
+	if o.resolveURL != nil {
+		baseURL, err = o.resolveURL()
+		if err != nil {
+			return nil, o.wrap(err, ErrCodeUnavailable)
+		}
+	}
+	u, err := url.Parse(strings.TrimRight(baseURL, "/") + endpoint)
 	if err != nil {
 		return nil, &BackendError{
 			Backend: o.Name(),

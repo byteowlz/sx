@@ -26,7 +26,7 @@ var categoryAliases = map[string]string{
 }
 
 // initBackendManager creates and configures the backend manager from config
-func initBackendManager(config *Config) *backends.Manager {
+func initBackendManager(config *Config, managed *managedOpenserp) *backends.Manager {
 	mgr := backends.NewManager()
 
 	// Register SearXNG backend (single or multi-instance)
@@ -106,14 +106,13 @@ func initBackendManager(config *Config) *backends.Manager {
 	mgr.Register(backends.NewBingBackend(time.Duration(config.Timeout) * time.Second))
 	mgr.Register(backends.NewBraveWebBackend(time.Duration(config.Timeout) * time.Second))
 
-	// Register OpenSERP backend (self-hosted browser-rendered SERP API; opt-in,
-	// requires running infrastructure, so it is never in the default fallbacks)
-	mgr.Register(backends.NewOpenserpBackend(
-		config.OpenserpURL,
-		config.OpenserpEngines,
-		time.Duration(config.Timeout)*time.Second,
-		config.NoVerifySSL,
-	))
+	// OpenSERP is opt-in in both modes; registration doesn't start it.
+	openserpTimeout := time.Duration(config.Timeout * float64(time.Second))
+	if managed == nil {
+		mgr.Register(backends.NewOpenserpBackend(config.OpenserpURL, config.OpenserpEngines, openserpTimeout, config.NoVerifySSL))
+	} else {
+		mgr.Register(backends.NewOnDemandOpenserpBackend(managed.endpoint, config.OpenserpEngines, openserpTimeout))
+	}
 
 	// Register Jina backend (keyed or keyless)
 	jinaAPIKey := config.EnginesJina.APIKey

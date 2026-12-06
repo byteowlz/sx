@@ -26,18 +26,23 @@ func Run(version string) {
 	}
 
 	var rootCmd = &cobra.Command{
-		Use:                   "sx [query...]",
-		Short:                 "SearXNG from the command line",
-		Long:                  "sx is a command-line interface for SearXNG search instances, inspired by ddgr and googler.",
-		Version:               version,
-		Run:                   runSearch,
+		Use:     "sx [query...]",
+		Short:   "SearXNG from the command line",
+		Long:    "sx is a command-line interface for SearXNG search instances, inspired by ddgr and googler.",
+		Version: version,
+		Run: func(cmd *cobra.Command, args []string) {
+			if status := runSearchCommand(cmd, args); status != 0 {
+				os.Exit(status)
+			}
+		},
 		Args:                  cobra.ArbitraryArgs,
 		DisableFlagsInUseLine: true,
 	}
 
 	// Add flags
 	rootCmd.Flags().StringVar(&config.SearxngURL, "searxng-url", config.SearxngURL, "Primary SearXNG instance URL")
-	rootCmd.Flags().StringVar(&config.OpenserpURL, "openserp-url", config.OpenserpURL, "OpenSERP instance URL (for --engine openserp)")
+	rootCmd.Flags().StringVar(&config.OpenserpURL, "openserp-url", config.OpenserpURL, "use an existing OpenSERP instance instead of on-demand startup")
+	rootCmd.Flags().BoolVar(&config.OpenserpOnDemand, "openserp-on-demand", config.OpenserpOnDemand, "start a local OpenSERP only when selected by the search (Unix)")
 	rootCmd.Flags().StringSliceVar(&config.OpenserpEngines, "openserp-engines", config.OpenserpEngines, "OpenSERP engines to query (default google)")
 	rootCmd.Flags().StringSliceVar(&config.SearxngURLs, "searxng-urls", config.SearxngURLs, "Additional SearXNG instance URLs for failover")
 	rootCmd.Flags().StringVar(&config.SearxngStrategy, "searxng-strategy", config.SearxngStrategy, "SearXNG instance strategy (ordered, parallel-fastest)")

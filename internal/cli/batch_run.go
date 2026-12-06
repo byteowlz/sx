@@ -19,7 +19,7 @@ const failedStage = "failed"
 // paged interactively; incompatible output modes are rejected before here.
 // A wholly failed batch exits 1 so an agent sees failure from the process
 // status alone; any success keeps 0.
-func runBatch(queries []string) {
+func runBatch(queries []string) int {
 	parallel := config.BatchParallelism
 	if parallel <= 0 {
 		parallel = defaultBatchParallelism
@@ -31,8 +31,9 @@ func runBatch(queries []string) {
 	entries := batchRun(queries, parallel, backendMgr, searchOpts.ExplicitEngine)
 	if err := renderBatch(entries); err != nil {
 		fmt.Fprintf(os.Stderr, "Error: %v\n", err)
-		os.Exit(1)
+		return 1
 	}
+	return 0
 }
 
 // batchRun executes every unique query with bounded concurrency and returns
