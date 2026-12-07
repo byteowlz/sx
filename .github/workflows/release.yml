@@ -6,11 +6,12 @@ name: Release
 
 on:
   push:
-    tags: ["v*"]
+    # v1.* tags serve the root Go module; v2.* tags build binary releases.
+    tags: ["v2.*"]
   workflow_dispatch:
     inputs:
       tag:
-        description: Tag to release (e.g. v1.2.3)
+        description: Binary release tag (e.g. v2.6.0)
         required: true
         type: string
 

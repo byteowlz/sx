@@ -39,6 +39,8 @@ This is a Go port of the original Python [searxngr](https://github.com/scross01/
 go install github.com/byteowlz/sx@latest
 ```
 
+The root Go module uses `v1.x` tags; GitHub binary releases use `v2.x` tags.
+
 Or build from source:
 
 ```shell

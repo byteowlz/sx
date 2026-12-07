@@ -37,6 +37,11 @@ Releases go through the shared byt pipeline (ADR-0021), configured by
 `main.version` remains injectable via ldflags; `just build-release VERSION`
 stamps local builds. Schema copy helpers never commit or push a sibling repo.
 
+Tag binary releases as `v2.x.y` (triggers the shared workflow) and tag the
+same commit with an appropriate `v1.x.y` for Go installs. This preserves
+the existing root module and `backends` import paths without downgrading
+binary and package versions. The Go tag does not trigger artifact publishing.
+
 ## Conventions agents must keep
 
 - One page policy lives in `runQueryPages` (search.go); single search and batch
